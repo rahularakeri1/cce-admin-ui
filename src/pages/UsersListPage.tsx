@@ -7,6 +7,7 @@ import { InlineForbidden } from "../components/InlineForbidden";
 import { useResetUserPassword } from "../hooks/useUser";
 import { useRoles } from "../hooks/useRoles";
 import { useUsers } from "../hooks/useUsers";
+import { ATTENTION } from "../lib/attention";
 
 const PAGE_SIZE = 20;
 
@@ -18,17 +19,13 @@ interface Filters {
 }
 const EMPTY: Filters = { q: "", status: "", roleId: "", facilityScope: "" };
 
-// ACTIVE but never logged in: the account exists but the person hasn't finished onboarding (e.g. the
-// invitation email wasn't sent or hasn't been used). A reset/resend lives in Milestone 6.
-const needsAttention = (u: User) => u.status === "ACTIVE" && u.lastLoginAt === null;
-
 const statusStyle: Record<User["status"], string> = {
   ACTIVE: "bg-green-50 text-green-800",
   INACTIVE: "bg-gray-100 text-gray-700",
 };
 
-/** One-click resend for a never-logged-in user — the same endpoint as "Password & invitation" on the detail page. */
-function ResendInvite({ user }: { user: User }) {
+/** One-click resend for a user who needs attention — the same endpoint as "Password & invitation" on the detail page. */
+function ResendInvite({ user, action }: { user: User; action: string }) {
   const reset = useResetUserPassword(user.id);
   const failed = reset.error instanceof ApiError ? reset.error : null;
   return (
@@ -40,7 +37,7 @@ function ResendInvite({ user }: { user: User }) {
           onClick={() => reset.mutate()}
           className="rounded border border-amber-300 bg-white px-2 py-0.5 text-xs font-medium text-amber-900 hover:bg-amber-50 disabled:opacity-50"
         >
-          {reset.isPending ? "Sending…" : "Resend invite"}
+          {reset.isPending ? "Sending…" : action}
         </button>
       )}
       {reset.isSuccess && <span role="status" className="text-xs text-green-700">Invitation sent</span>}
@@ -166,7 +163,7 @@ export default function UsersListPage() {
                   <th className="px-4 py-2 font-medium">Roles</th>
                   <th className="px-4 py-2 font-medium">Facility</th>
                   <th className="px-4 py-2 font-medium">Status</th>
-                  <th className="px-4 py-2 font-medium">Last login</th>
+                  <th className="px-4 py-2 font-medium">Attention</th>
                 </tr>
               </thead>
               <tbody>
@@ -206,13 +203,16 @@ export default function UsersListPage() {
                       <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${statusStyle[u.status]}`}>{u.status}</span>
                     </td>
                     <td className="px-4 py-3 text-gray-700">
-                      {u.lastLoginAt ? format(new Date(u.lastLoginAt), "yyyy-MM-dd HH:mm") : "Never"}
-                      {needsAttention(u) && (
-                        <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800" title="Active, but has never logged in">
-                          Needs attention
-                        </span>
+                      {u.attention ? (
+                        <>
+                          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800" title={ATTENTION[u.attention].title}>
+                            {ATTENTION[u.attention].label}
+                          </span>
+                          <ResendInvite user={u} action={ATTENTION[u.attention].action} />
+                        </>
+                      ) : (
+                        <span className="text-gray-400">—</span>
                       )}
-                      {needsAttention(u) && <ResendInvite user={u} />}
                     </td>
                   </tr>
                 ))}

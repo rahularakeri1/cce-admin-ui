@@ -1,5 +1,7 @@
 import { request, type PageMeta } from "./client";
 
+export type Attention = "INVITE_PENDING" | "INVITE_EXPIRED" | "RESET_PENDING" | "EMAIL_UNVERIFIED";
+
 export interface User {
   id: string;
   username: string;
@@ -11,8 +13,9 @@ export interface User {
   facilityScope: string | null;
   /** System-created account (the bootstrap admin): read-only in the console. */
   isSystem: boolean;
-  lastLoginAt: string | null;
   createdAt: string;
+  /** What needs attention — worked out from Keycloak by the admin service — or null. */
+  attention: Attention | null;
 }
 
 export interface UserListParams {
