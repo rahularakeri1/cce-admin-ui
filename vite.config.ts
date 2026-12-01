@@ -10,10 +10,12 @@ import tailwindcss from "@tailwindcss/vite";
 // MSW is used only inside unit tests (U4, see vitest.config.ts).
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  cacheDir: process.env.VITE_CACHE_DIR ?? "node_modules/.vite", // a second copy needs its own, or the two re-optimise each other's dependencies
   server: {
-    port: 3002,
+    // PORT / ADMIN_SERVICE_URL let a second copy run beside the demo one (e.g. a branch against its own admin service)
+    port: Number(process.env.PORT ?? 3002),
     proxy: {
-      "/admin/v1": "http://localhost:8085",
+      "/admin/v1": process.env.ADMIN_SERVICE_URL ?? "http://localhost:8085",
       "/v1/protocol": "http://localhost:8090",
     },
   },
