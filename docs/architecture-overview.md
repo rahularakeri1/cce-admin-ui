@@ -70,7 +70,7 @@ main.tsx (initAuth() runs and resolves BEFORE render — F-01)
     ├── /roles           → RolesListPage          (F-12)
     ├── /roles/:id       → RoleDetailPage
     │   ├── Menus tab       (F-13)
-    │   └── Permissions tab (F-14)
+    │   └── Permissions tab (F-14) + suggested-permissions panel (improve/permission-catalog)
     ├── /menus           → MenusCatalogPage      (F-15: a read-only list of the pages since improve/keycloak-menus phase 4)
     ├── /protocols       → ProtocolsListPage      (Milestone 8)
     ├── /protocols/new   → ProtocolUploadPage     (Milestone 8)
@@ -223,6 +223,7 @@ wording rather than reusing the first.
 ['roles', roleId]
 ['roles', roleId, 'menus']
 ['roles', roleId, 'permissions']
+['permission-catalog']
 ['menus']
 ['me']
 ```
@@ -231,6 +232,12 @@ A role's Menus and Permissions tabs are **separate query keys** (not one combine
 fetch) — the two axes are independently editable and independently saved
 ([cce-admin-service architecture §2](../../cce-admin-service/docs/architecture-overview.md#2-why-two-independent-axes)),
 so their caches should invalidate independently too.
+
+`['permission-catalog']` is the fixed suggestion list for the Permissions tab (`GET /permission-catalog`, SUPER_ADMIN only). It
+changes only with a service release, so it is fetched once per session (`staleTime: Infinity`, no retry) and never invalidated.
+The tab's pure logic (which screens are ticked, shared rows, add/remove, "custom" rows) lives in `src/lib/permissionCatalog.ts`
+and the panel in `src/components/PermissionSuggestions.tsx`. The list only **suggests**: ticking edits the tab's unsaved rows,
+and the explicit Save (`PUT /roles/:id/permissions`) is still the only write.
 
 ## 7. Routing
 

@@ -150,6 +150,9 @@ needs an actual design pass rather than guessing at layout.
 │                           within about 5 minutes …                │
 ├────────────────────────────────────────────────────────────────────┤
 │ Permissions tab:                                                   │
+│  Suggested permissions  (tick a screen, then Save)                │
+│   Insights pages: ☑ Dashboard  ☐ Facilities  ☐ Compliance  …      │
+│   Admin console:  ☐ Protocols                                     │
 │  Method  URI Pattern                  Category     Description    │
 │  GET     /v1/insights/compliance/**   COMPLIANCE   ...    [edit]  │
 │  [+ Add permission row]                                           │
@@ -181,6 +184,22 @@ needs an actual design pass rather than guessing at layout.
   until the rows differ from what was fetched and always sends the **complete** set. A **system role**
   (e.g. `SUPER_ADMIN`) shows its rows read-only with a lock note — no inputs, Add or Save. `409 ROLE_IN_USE`
   (emptying a role users still hold) shows inline.
+- **Suggested permissions** (above the rows; not shown for a system role). A fixed list, one tick per screen, loaded from
+  `GET /permission-catalog` (the service holds the list — see
+  [cce-admin-service design-permission-catalog.md](../../cce-admin-service/docs/design-permission-catalog.md)). It **suggests,
+  it never derives**: ticking a screen only adds that screen's rows to the table below, and unticking takes them out again.
+  Nothing is saved until **Save**, the rows stay editable by hand, and ticking a *menu* does not tick a permission (the
+  two axes stay independent). A screen is ticked when **all** its rows are present; rows are matched by method + URI
+  pattern only, so an admin editing a row's text does not change what counts. Details:
+  - A **half-added** screen shows an indeterminate box and "Partly added (1 of 2 rows)"; ticking it adds only the missing rows
+    and never overwrites an existing row or its text.
+  - Screens **share rows** (Dashboard and Facilities both need `/v1/insights/dashboard/**`). A screen whose rows another ticked
+    screen already provides is shown ticked, disabled, with "Included in Dashboard". Unticking a screen removes only the rows
+    no other ticked screen still needs — so after unticking Dashboard, Facilities (still holding both of its rows) stays ticked.
+  - A row that no screen in the list contains (typed by hand, or older) gets a **Custom** badge; it is never touched by ticking.
+  - If the list cannot be loaded the tab says "Suggestions are unavailable right now — you can still add rows by hand." and
+    works as before.
+  - The panel's note says the gateway applies saved changes when it restarts (it reads `api_permissions` at startup).
 - The sync status line reflects only the last Save/Re-sync **in this browser session** — nothing is stored,
   and gateway can't say whether a role exists in Keycloak:
   **✓ Synced** (last Save/Re-sync succeeded) · **Sync failed** (the shared notice + Re-sync button; the rows

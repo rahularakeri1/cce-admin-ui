@@ -92,6 +92,38 @@ const seedRoles = () => [
   },
 ];
 
+// GET /permission-catalog: the fixed suggestion list (cce-admin-service PermissionCatalog), cut down to the screens the tests need.
+// Dashboard and Facilities share rows on purpose (the real list does too), so overlapping ticks can be tested.
+function insightsRow(area: string, description: string) {
+  return { httpMethod: "GET", uriPattern: `/v1/insights/${area}/**`, description, category: "Insights" };
+}
+export function seedPermissionCatalog() {
+  const dashboard = insightsRow("dashboard", "Dashboard overview, compliance summary and referrals");
+  const deviations = insightsRow("deviations", "Deviations: figures, trends and records");
+  const facilities = insightsRow("facilities", "Facility analytics, adoption, activity and compliance summaries");
+  const lookups = insightsRow("lookups", "Filter lists: protocols, facilities, districts, practitioners, sources, patients");
+  const protocols = insightsRow("protocols", "Protocol compliance, step analytics and completion funnels");
+  const events = insightsRow("events", "Event volume, trends and KPIs");
+  return [
+    { key: "dashboard", group: "INSIGHTS", label: "Dashboard", description: "The Insights dashboard", menuKey: "dashboard", rows: [dashboard, deviations, facilities] },
+    { key: "facilities", group: "INSIGHTS", label: "Facilities", description: "Facility analytics and adoption", menuKey: "facilities", rows: [dashboard, facilities] },
+    { key: "compliance", group: "INSIGHTS", label: "Compliance", description: "Compliance overview and protocol analytics", menuKey: "compliance", rows: [facilities, lookups, protocols] },
+    { key: "events", group: "INSIGHTS", label: "Events", description: "Event volume", menuKey: "events", rows: [events, lookups] },
+    {
+      key: "admin-protocols",
+      group: "ADMIN",
+      label: "Protocols",
+      description: "The admin console's Protocols tab",
+      menuKey: "admin-protocols",
+      rows: [
+        { httpMethod: "GET", uriPattern: "/admin/v1/me", description: "Signed-in profile, loaded by the admin console", category: "Admin" },
+        { httpMethod: "GET", uriPattern: "/v1/protocol/protocol-definitions/**", description: "View protocol definitions", category: "Protocol" },
+        { httpMethod: "POST", uriPattern: "/v1/protocol/protocol-definitions/**", description: "Upload and retire protocol definitions", category: "Protocol" },
+      ],
+    },
+  ];
+}
+
 // Stateful in-memory stand-in for the backend's roles/menus, so create -> list -> delete flows can be
 // tested. test-setup.ts calls resetMockDb() after every test. Request bodies are recorded so tests
 // can assert exactly what the UI sent (e.g. the COMPLETE menuKeys set). The signed-in person's own tabs are not
@@ -114,6 +146,9 @@ export const mockDb = {
   lastUserPost: null as Record<string, unknown> | null,
   nextUserId: 1,
   permissions: {} as Record<string, MockPermission[]>,
+  permissionCatalog: seedPermissionCatalog(),
+  permissionCatalogFails: false,
+  permissionCatalogCalls: 0,
   // Names gateway already owns in api_permissions — the server refuses to create roles with them.
   reservedRoleNames: new Set(["COMPLIANCE_READ", "INSIGHTS_READ"]),
   lastPermissionsPut: null as { roleId: string; body: { permissions: MockPermission[] } } | null,
@@ -146,6 +181,9 @@ export function resetMockDb() {
   mockDb.lastUserPost = null;
   mockDb.nextUserId = 1;
   mockDb.permissions = {};
+  mockDb.permissionCatalog = seedPermissionCatalog();
+  mockDb.permissionCatalogFails = false;
+  mockDb.permissionCatalogCalls = 0;
   mockDb.lastPermissionsPut = null;
   mockDb.resyncCalls = 0;
   mockDb.rolesInUse = new Set();
@@ -512,6 +550,14 @@ export const handlers = [
       .filter((key) => body.menuKeys.includes(key));
     mockDb.roleMenus[params.id as string] = saved;
     return HttpResponse.json({ data: { menuKeys: saved } });
+  }),
+
+  http.get(`${BASE}/permission-catalog`, () => {
+    mockDb.permissionCatalogCalls += 1;
+    if (mockDb.permissionCatalogFails) {
+      return HttpResponse.json({ error: { code: "INTERNAL_ERROR", message: "boom" } }, { status: 500 });
+    }
+    return HttpResponse.json({ data: mockDb.permissionCatalog });
   }),
 
   http.get(`${BASE}/roles/:id/permissions`, ({ params }) =>
