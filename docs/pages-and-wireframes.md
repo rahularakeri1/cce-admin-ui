@@ -146,7 +146,8 @@ needs an actual design pass rather than guessing at layout.
 │  ☑ Dashboard                                                      │
 │  ☑ Compliance                                                      │
 │  ☐ Ingestion                                                       │
-│                                           [Save] (disabled: no Δ) │
+│  [Save] (disabled: no Δ)  People see a change in their menus      │
+│                           within about 5 minutes …                │
 ├────────────────────────────────────────────────────────────────────┤
 │ Permissions tab:                                                   │
 │  Method  URI Pattern                  Category     Description    │
@@ -156,18 +157,24 @@ needs an actual design pass rather than guessing at layout.
 └────────────────────────────────────────────────────────────────────┘
 ```
 
-- The menu checklist lists the whole catalog grouped under **Insights** and **Admin console**, flagging inactive
-  menus, and is editable on system roles too — except that the admin tabs follow the rules described under
-  "Role-aware sidebar" below (greyed out / locked).
+- The menu checklist lists every page a role can be given, grouped under **Insights** and **Admin console**, and is
+  editable on system roles too — except that the admin tabs follow the rules described under "Role-aware sidebar" below
+  (greyed out / locked).
 - **Two independent tabs, two independent saves** — this is the UI expression of the "two axes"
   design in the backend (menus = soft/cosmetic control, permissions = hard/security control). Saving
   Menus never touches Permissions and vice versa.
-- Menus tab: flat checkbox list from `GET /menus`, current selection from `GET /roles/:id/menus`
-  (simplified from the PRD's NAV/DETAIL tree — see
+- Menus tab: flat checkbox list from `GET /menus` (the fixed list of pages), ticks from the role's **menu keys**
+  (`GET /roles/:id/menus` → `{ "menuKeys": ["dashboard", …] }`) (simplified from the PRD's NAV/DETAIL tree — see
   [cce-admin-service data dictionary §1.3](../../cce-admin-service/docs/data-dictionary.md#13-menus--console-screen-catalog)).
+  The admin service keeps a role's pages in Keycloak: each page is a menu role (`menu-<key>`) inside the role.
 - **Save is disabled until the set actually changes** — diffed against the last-fetched state, not a
   dirty flag on individual checkboxes (F-13/F-14 milestone note). The payload sent on save is always
-  the **complete** set, never a partial diff.
+  the **complete** set of keys, never a partial diff: `PUT /roles/:id/menus` with `{ "menuKeys": [...] }`. A refusal
+  (`409` menu rules, `404 MENU_NOT_FOUND`, `502 KEYCLOAK_SYNC_FAILED`) shows its message under the list and keeps the
+  unsaved ticks; a `403` shows inline.
+- **When a change shows.** Next to Save a short note says: *"People see a change in their menus within about 5
+  minutes, when their sign-in is next renewed, or as soon as they sign in again."* Both consoles read a person's menus
+  from their login token, so a change reaches them at their next token renewal, not on the next click.
 - Permissions tab (`/roles/:id/permissions`): editable rows — method (GET/POST/PUT/PATCH/DELETE select),
   URI pattern (must start with `/`, no spaces), category, description — with add/remove. Client-side
   validation (pattern, duplicate method+pattern) shows next to the row and sends nothing. Save is disabled
@@ -182,65 +189,35 @@ needs an actual design pass rather than guessing at layout.
 - The failed state is the shared `SyncFailedNotice` (architecture-overview.md §4) with a manual **Re-sync**
   button (`POST /roles/:id/sync`) — the same component the create-user flow reuses (F-05).
 
-## `/menus` — Menus Catalog (F-15, Milestone 9)
+## `/menus` — Menus (F-15; read-only since improve/keycloak-menus phase 4)
 
-Manages the **catalog itself** — the list of sidebar entries and their order — not which roles get which entry (that is
-the role's own Menus tab). `SUPER_ADMIN` only: the tab is greyed out for every other role and the service refuses the
-calls.
+A **read-only list of the pages** each console can show. The list — keys, labels, paths, icons and order — is fixed in the
+consoles' code and changes only with a release; which role sees which page is set on each role's **Menus tab** (under
+Roles). Only `SUPER_ADMIN` has this tab, and the service refuses the call to anyone else.
 
 ```
-┌─ Menus ──────────────────────────────────────────────────────────────────────────────────┐
-│ ● Order changed — not saved yet                              [Save order]  [Reset]       │
-│  #   Label           Key         Path        Status                                       │
-│ INSIGHTS                                                                                  │
-│  ⋮⋮ 1  Dashboard     dashboard   /           Active    [▲][▼] [Edit][Deactivate]          │
-│  ⋮⋮ 2  Events        events      /events     Inactive  [▲][▼] [Edit][Activate]            │
-│ ADMIN CONSOLE                                                                             │
-│  ⋮⋮ 1  Users 🔒      admin-users /users      Active    [▲][▼] [Edit] (Deactivate off)       │
-└───────────────────────────────────────────────────────────────────────────────────────────┘
+┌─ Menus ─────────────────────────────────────────────────────────────────┐
+│ The pages each console can show. This list is fixed in the consoles'    │
+│ code; which role sees which page is set on each role's Menus tab,       │
+│ under Roles.                                                            │
+│  #   Label              Key               Path                          │
+│ INSIGHTS                                                                │
+│  1   ▢ Dashboard        dashboard         /                             │
+│  2   ▢ Facilities       facilities        /facilities                   │
+│ ADMIN CONSOLE                                                           │
+│  1   ▢ Users            admin-users       /users                        │
+│  4   ▢ Protocols        admin-protocols   /protocols                    │
+└─────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Table**, grouped *Insights* then *Admin console*: position, **icon and label** (struck through when inactive), key, path,
-  status. The icon is the one saved on the entry, drawn from the same Heroicons names `cce-insights-ui` uses; an entry with
-  none shows a blank, and a name this console can't draw shows an amber **?** with the name in its tooltip, so a typo is
-  visible. An action on one row (a refused deactivate) shows its message under that row.
-- **Arranging.** Drag a row by its ⋮⋮ handle to where it should go — within its own group; a drop onto the other group
-  is ignored. The ▲ / ▼ buttons on every row do the same one step at a time, for keyboards and touch screens (▲ is off on
-  the first row of a group, ▼ on the last). The new order shows at once as a **draft**: a bar appears with **Save order**
-  and **Reset**. Nothing is stored until **Save order**, which sends the complete order of each changed group in one call
-  per group (`PUT /menus/order`) and then re-reads the list; **Reset** drops the draft. There are no sort numbers to type
-  anywhere: the numbers shown are just positions. The admin console's own tabs can be arranged too — that changes the
-  order of this console's sidebar, which updates when saved.
-- **If the list changed meanwhile** (a release added an entry while you were arranging), the save is
-  refused (`409 MENU_ORDER_OUTDATED`): the screen says the list changed, reloads it and drops the draft, so you arrange
-  again against the current list. An entry added meanwhile appears at the end of its group.
-- **Edit** (`/menus/:id`) opens the entry's form: key, label, path, icon, active. There is **no Add menu and no Delete**: the
-  catalog is edit-only — a menu points at a page that has to exist in code, so entries come from migrations together with
-  their page (see the service's API reference). A bookmarked `/menus/new` redirects to the table. The **icon**
-  field shows a **live preview** and has a **Browse icons** button that opens a **picker**: a grid of every icon this
-  console can draw — shown as pictures, each with its name under it — so nobody needs to know the names. Click one to
-  choose it (the field and preview fill in and the picker closes); **None** clears it; a search box above the grid filters by
-  name ("chart", "user"). The chosen icon is highlighted. Arrow keys move around the grid, **Enter** chooses, **Esc** closes.
-  The set is a curated 65 common Heroicons (the ten already in use plus the rest). Typing a name is still allowed, with
-  suggestions as you type; a name outside the set still saves — other consoles may know more icons — but is flagged
-  ("this console can't draw it") and, if it differs from a known name only by case, the fix is offered ("Did you mean
-  ChartBarIcon?"). An entry that already holds a name outside the set shows it in the picker as the current value. The **key is
-  permanent** — read-only when editing, with the reason. **Console** is shown but not editable. Checked in the
-  browser first (label required, path starts with `/`). Saving returns to the table with a message and the saved row
-  highlighted. A **path** the console's app has no page for makes the entry disappear from that sidebar (the app hides
-  links it cannot open), so under the path field the form notes: *"Must be a page the app has. A path with no page behind
-  it disappears from the sidebar."* (not shown for the admin tabs, whose path is fixed).
-- **Deactivate / Activate** is the usual way to retire an entry: it disappears from **every** sidebar but keeps its
-  role assignments, and activating brings it back for the same roles.
-- **The four admin tabs are protected** (a 🔒 on the label): their Deactivate is disabled with the reason,
-  and on Edit their key and path are read-only and *Active* is locked on — otherwise the console could be locked
-  out from its own catalog screen. Label and position stay editable. The server refuses the same things (`409
-  ADMIN_MENU_PROTECTED`), so calling the API directly doesn't get round it.
-- Any change refetches the catalog, every role's saved menus and **this console's own sidebar**, so renaming or
-  re-arranging an admin tab shows in the sidebar at once.
-- **Where the icon is used.** This console draws it (sidebar, table, form). `cce-insights-ui` does **not** yet: its
-  sidebar is a fixed list with its own icons and never reads `GET /me/menus`, so an icon saved here has no effect there
-  until that UI is changed to fetch the menu list (not in the current plan).
+- **Table** from `GET /menus`, grouped *Insights* then *Admin console*, each in its sidebar order: position, **icon and
+  label**, key, path. The icon is drawn from the Heroicons name the service gives; a page with none shows a blank, and a
+  name this console can't draw shows an amber **?** with the name in its tooltip.
+- **Nothing to change here.** No edit form, no arranging, no on/off switch, no add or delete: a page has to exist in a
+  console's code, so its label, icon and position change with a release. To hide a page from people, untick it on their
+  roles' Menus tabs. An old bookmark to an entry's edit form (`/menus/…`) lands on this list.
+- **The key** is the page's permanent name. In Keycloak the page is the client role `menu-<key>` (on `cce-insights-ui`
+  for Insights pages, on `cce-admin-ui` for the admin tabs).
 - Flat table, simplified from the PRD's NAV/DETAIL tree — see
   [cce-admin-service data dictionary §1.3](../../cce-admin-service/docs/data-dictionary.md#13-menus--console-screen-catalog).
 
@@ -256,21 +233,22 @@ calls.
 
 ---
 
-## Role-aware sidebar (Milestone 7)
+## Role-aware sidebar (Milestone 7; from the login token since improve/keycloak-menus phase 4)
 
-- **Sidebar from the API.** Built from `GET /me/menus?console=ADMIN`, in position order, as links with each entry's icon and label:
-  **Users**, **Roles**, **Menus**, **Protocols** for a `SUPER_ADMIN`; only the entries a user's roles carry for
-  anyone else. This replaced the static three-link sidebar (F-03). A tab the API returns that this build has no
-  screen for is not shown. **Icons:** each link shows the icon saved on its menu entry (a Heroicons outline name, e.g.
-  `UsersIcon`) before its label. An entry with no icon, or a name this console can't draw, shows no icon there (the label
-  is still aligned), and the link's accessible name is just its label.
+- **Sidebar from the login token.** The console keeps a fixed list of its tabs — **Users**, **Roles**, **Menus**,
+  **Protocols**, in that order, each with its icon (`UsersIcon`, `ShieldCheckIcon`, `Bars3Icon`, `DocumentTextIcon`) —
+  and shows the ones the person's token holds. Keycloak puts them there as the client roles `menu-admin-users`,
+  `menu-admin-roles`, `menu-admin-menus`, `menu-admin-protocols` on `cce-admin-ui` (the roles a person's console roles
+  contain). A `SUPER_ADMIN` sees all four; anyone else only the tabs their roles carry. The order is always the fixed one,
+  whatever order the token lists them in, and a key this build has no tab for is ignored. No call to the admin service:
+  the sidebar works even when the admin service is down. Each link's accessible name is just its label.
 - **Landing.** After sign-in a user lands on their first allowed tab.
 - **Route guards.** A URL the user has no tab for redirects to their first allowed tab. A user with no admin tabs
-  at all — or whose menus call answers `403` — sees a plain "No access to the admin console" screen (with its
-  own Sign out button).
-- **Menu call fails.** The main area shows an error with a **Retry** (which reloads the profile in the header too)
-  and the sidebar stays empty — never a flash of the wrong sidebar. The menus are also re-checked when the browser tab regains focus, so a tab another admin
-  just added or removed shows up without a manual reload.
+  at all sees a plain "No access to the admin console" screen (with its own Sign out button).
+- **When a change shows.** A tab added to or taken from someone's role shows at their next token renewal: within about
+  5 minutes, straight away when they come back to the browser tab (the console renews the token then, at most every
+  30 s), or when they sign in again. No reload is needed; someone on a tab they just lost is moved to their first
+  allowed tab.
 - A link a user can't use is not shown; the server still refuses the call, so hiding is convenience, not security.
 - **Role Detail → Menus tab** groups the catalog under **Insights** and **Admin console**:
 
@@ -290,7 +268,6 @@ Insights
   shown inline if it ever refuses a save); the greying-out just avoids offering what would be refused. A locked entry
   is always sent ticked. Every other role keeps editable insights menus. Because nothing on `SUPER_ADMIN` can change, its
   Menus tab has no **Save** button, and the role's row on the Roles list says **View**.
-- `/protocols` is a placeholder until Milestone 8.
 
 ## `/protocols` — Protocols (Milestone 8)
 
@@ -326,9 +303,9 @@ Insights
   gateway's CORS refusal, which hits upload and retire while list and detail still work — says the gateway blocked
   the request and the console's address is probably missing from its allowed origins, so it is not blamed on the role. After a successful upload the list shows
   "Uploaded <url> <version>". No optimistic UI: the list refetches after an upload or retire.
-- **Who sees and who may use it.** The **Protocols tab** appears for a role that has it ticked; the **calls** work
-  only if the role also has gateway permission rows for them. `SUPER_ADMIN` has both. Any other role needs a
-  `SUPER_ADMIN` to tick the tab and add four rows on its Permissions tab (`GET /admin/v1/me`,
-  `GET /admin/v1/me/menus`, `GET` and `POST /v1/protocol/protocol-definitions/**`) — see
+- **Who sees and who may use it.** The **Protocols tab** appears for a role that has it ticked (at the person's next
+  token renewal); the **calls** work only if the role also has gateway permission rows for them. `SUPER_ADMIN` has both.
+  Any other role needs a `SUPER_ADMIN` to tick the tab and add three rows on its Permissions tab (`GET /admin/v1/me`, `GET`
+  and `POST /v1/protocol/protocol-definitions/**`; this console no longer calls `GET /admin/v1/me/menus`) — see
   [cce-admin-service architecture-overview.md §9.9](../../cce-admin-service/docs/architecture-overview.md#99-milestones-78--role-aware-console-and-protocol-management).
 - Who uploaded or retired what is **not recorded** in this release (an open question — §9.10 there).

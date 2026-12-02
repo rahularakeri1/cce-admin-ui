@@ -3,10 +3,11 @@ import { http, HttpResponse } from "msw";
 import { server } from "./mocks/server";
 import { mockDb } from "./mocks/handlers";
 import { render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import App from "./App";
+import keycloak from "./auth/keycloak";
+import { renewTokenWith, setTokenMenuKeys, tokenWithClientRoles } from "./test-utils/token";
 
 function LocationProbe() {
   return <div data-testid="location">{useLocation().pathname}</div>;
@@ -28,188 +29,166 @@ const sidebar = () => screen.getByRole("navigation", { name: "Admin tabs" });
 const linkNames = () => within(sidebar()).queryAllByRole("link").map((a) => a.textContent);
 const location = () => screen.getByTestId("location").textContent;
 
-describe("App shell — role-aware sidebar", () => {
-  it("builds the sidebar from GET /me/menus?console=ADMIN, in the API's order", async () => {
+describe("App shell — sidebar from the login token", () => {
+  it("draws the tabs the token's menu keys name, in the console's fixed order (not the token's)", async () => {
+    setTokenMenuKeys(["admin-protocols", "admin-menus", "admin-users", "admin-roles"]);
     renderApp();
     expect(await within(sidebar()).findByRole("link", { name: "Users" })).toBeInTheDocument();
     expect(linkNames()).toEqual(["Users", "Roles", "Menus", "Protocols"]);
+    expect(within(sidebar()).getByRole("link", { name: "Users" })).toHaveAttribute("href", "/users");
+    expect(within(sidebar()).getByRole("link", { name: "Roles" })).toHaveAttribute("href", "/roles");
+    expect(within(sidebar()).getByRole("link", { name: "Menus" })).toHaveAttribute("href", "/menus");
     expect(within(sidebar()).getByRole("link", { name: "Protocols" })).toHaveAttribute("href", "/protocols");
-    expect(mockDb.meMenusCalls).toEqual(["ADMIN"]);
   });
 
-  it("shows only the tabs the user's roles carry — a Protocols-only user sees just Protocols", async () => {
-    mockDb.myAdminMenuKeys = ["admin-protocols"];
+  it("never asks the admin service for the menus (no GET /me/menus)", async () => {
+    let menuCalls = 0;
+    server.use(
+      http.get("*/admin/v1/me/menus", () => {
+        menuCalls += 1;
+        return HttpResponse.json({ data: [] });
+      }),
+    );
+    renderApp();
+    await within(sidebar()).findByRole("link", { name: "Users" });
+    await screen.findByText("jdoe"); // the profile call has been answered too
+    expect(menuCalls).toBe(0);
+  });
+
+  it("keeps the sidebar when the admin service is down — only the header says the profile failed", async () => {
+    server.use(
+      http.get("*/admin/v1/me", () => HttpResponse.json({ error: { code: "INTERNAL", message: "down" } }, { status: 500 })),
+    );
+    renderApp();
+    expect(await screen.findByText(/Could not load your profile/)).toBeInTheDocument();
+    expect(linkNames()).toEqual(["Users", "Roles", "Menus", "Protocols"]);
+  });
+
+  it("shows only the tabs the token carries — a Protocols-only user sees just Protocols", async () => {
+    setTokenMenuKeys(["admin-protocols"]);
     renderApp("/protocols");
     await within(sidebar()).findByRole("link", { name: "Protocols" });
     expect(linkNames()).toEqual(["Protocols"]);
     expect(screen.getByRole("heading", { name: "Protocols" })).toBeInTheDocument();
   });
 
+  it("ignores roles that aren't this console's menus: other clients, no menu- prefix, keys it has no tab for", async () => {
+    keycloak.tokenParsed = {
+      ...tokenWithClientRoles(["menu-admin-protocols", "menu-admin-future", "menu-dashboard", "admin-users", "menu-"]),
+      realm_access: { roles: ["menu-admin-roles"] },
+    };
+    keycloak.tokenParsed.resource_access!["cce-insights-ui"] = { roles: ["menu-admin-users", "menu-dashboard"] };
+    renderApp("/");
+    await within(sidebar()).findByRole("link", { name: "Protocols" });
+    expect(linkNames()).toEqual(["Protocols"]);
+    await waitFor(() => expect(location()).toBe("/protocols")); // no redirect loop onto an unknown tab
+  });
+
   it("redirects a path the user may not open to their first allowed tab", async () => {
-    mockDb.myAdminMenuKeys = ["admin-protocols"];
+    setTokenMenuKeys(["admin-protocols"]);
     renderApp("/users");
     expect(await screen.findByRole("heading", { name: "Protocols" })).toBeInTheDocument();
     expect(location()).toBe("/protocols");
   });
 
   it("redirects a forbidden sub-page too (a user detail URL typed by hand)", async () => {
-    mockDb.myAdminMenuKeys = ["admin-protocols"];
+    setTokenMenuKeys(["admin-protocols"]);
     renderApp("/users/new");
     await screen.findByRole("heading", { name: "Protocols" });
     expect(location()).toBe("/protocols");
   });
 
   it("a user with the Protocols tab can open its sub-pages (upload, detail)", async () => {
-    mockDb.myAdminMenuKeys = ["admin-protocols"];
+    setTokenMenuKeys(["admin-protocols"]);
     renderApp("/protocols/new");
     expect(await screen.findByRole("heading", { name: "Upload protocol" })).toBeInTheDocument();
     expect(location()).toBe("/protocols/new");
   });
 
   it("a user WITHOUT the Protocols tab is redirected away from a protocol URL typed by hand", async () => {
-    mockDb.myAdminMenuKeys = ["admin-roles"];
+    setTokenMenuKeys(["admin-roles"]);
     renderApp("/protocols/p-1");
     await waitFor(() => expect(location()).toBe("/roles"));
     expect(mockDb.protocolListCalls).toBe(0);
   });
 
-  it("the Menus tab opens the catalog, which is edit-only", async () => {
+  it("the Menus tab opens the read-only list of pages", async () => {
     renderApp("/menus");
     expect(await screen.findByRole("rowgroup", { name: "Insights" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "+ Add menu" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Edit Dashboard" })).toHaveAttribute("href", "/menus/m-1");
+    expect(screen.getByRole("rowgroup", { name: "Admin console" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Edit/ })).not.toBeInTheDocument();
+    expect(within(screen.getByRole("main")).queryAllByRole("button")).toEqual([]); // nothing to edit or arrange
   });
 
-  it("renaming an admin tab in the catalog updates this console's own sidebar straight away", async () => {
+  it("an old bookmark to a menu's edit form lands on the Menus list", async () => {
     renderApp("/menus/m-a4");
-    const user = userEvent.setup();
-    await within(sidebar()).findByRole("link", { name: "Protocols" });
-    await screen.findByRole("heading", { name: "Edit “Protocols”" });
-
-    const label = screen.getByLabelText(/^Label/);
-    await user.clear(label);
-    await user.type(label, "Protocol library");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-
-    expect(await within(sidebar()).findByRole("link", { name: "Protocol library" })).toBeInTheDocument();
-    expect(within(sidebar()).queryByRole("link", { name: "Protocols" })).not.toBeInTheDocument();
+    await screen.findByRole("rowgroup", { name: "Insights" });
+    expect(location()).toBe("/menus");
   });
 
-  it("arranging the admin tabs re-orders this console's own sidebar once saved", async () => {
-    renderApp("/menus");
-    const user = userEvent.setup();
-    await within(sidebar()).findByRole("link", { name: "Users" });
-    await screen.findByRole("rowgroup", { name: "Admin console" });
-
-    await user.click(screen.getByRole("button", { name: "Move Users down" }));
-    expect(linkNames()).toEqual(["Users", "Roles", "Menus", "Protocols"]); // a draft changes nothing yet
-    await user.click(screen.getByRole("button", { name: "Save order" }));
-
-    await waitFor(() => expect(linkNames()).toEqual(["Roles", "Users", "Menus", "Protocols"]));
-  });
-
-  it("shows each tab's saved icon beside its label", async () => {
+  it("shows each tab's icon beside its label, as decoration", async () => {
     renderApp("/users");
     const users = await within(sidebar()).findByRole("link", { name: "Users" });
 
     for (const name of ["Users", "Roles", "Menus", "Protocols"]) {
       const link = within(sidebar()).getByRole("link", { name });
       expect(link.querySelector("svg"), name).not.toBeNull();
-      expect(link.querySelector("svg")).toHaveAttribute("aria-hidden", "true"); // decoration: the name is just the label
+      expect(link.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     }
     expect(users).toHaveAccessibleName("Users");
   });
 
-  it("a tab with no icon, or one this console can't draw, still shows its label and no icon", async () => {
-    mockDb.menus.find((m) => m.menuKey === "admin-protocols")!.icon = null;
-    mockDb.menus.find((m) => m.menuKey === "admin-menus")!.icon = "NopeIcon";
-    renderApp("/users");
-    await within(sidebar()).findByRole("link", { name: "Users" });
-
-    expect(within(sidebar()).getByRole("link", { name: "Protocols" }).querySelector("svg")).toBeNull();
-    expect(within(sidebar()).getByRole("link", { name: "Menus" }).querySelector("svg")).toBeNull(); // no ? in a user's sidebar
-    expect(within(sidebar()).getByRole("link", { name: "Roles" }).querySelector("svg")).not.toBeNull();
-    expect(linkNames()).toEqual(["Users", "Roles", "Menus", "Protocols"]); // nothing broke, nothing reordered
-  });
-
   it("uses the first allowed tab as the landing page", async () => {
-    mockDb.myAdminMenuKeys = ["admin-roles", "admin-protocols"];
+    setTokenMenuKeys(["admin-protocols", "admin-roles"]);
     renderApp("/");
     await waitFor(() => expect(location()).toBe("/roles"));
   });
 
   it("keeps a user on a tab they are allowed to open", async () => {
-    mockDb.myAdminMenuKeys = ["admin-roles", "admin-protocols"];
+    setTokenMenuKeys(["admin-roles", "admin-protocols"]);
     renderApp("/protocols");
     await screen.findByRole("heading", { name: "Protocols" });
     expect(location()).toBe("/protocols");
   });
 
-  it("shows a 'no access' screen with Sign out, and no tabs, when the user has none", async () => {
-    mockDb.myAdminMenuKeys = [];
+  it("shows a 'no access' screen with Sign out, and no tabs, when the token carries none", async () => {
+    setTokenMenuKeys([]);
     renderApp();
     expect(await screen.findByRole("heading", { name: /No access to the admin console/i })).toBeInTheDocument();
     expect(linkNames()).toEqual([]);
     expect(within(screen.getByRole("status")).getByRole("button", { name: "Sign out" })).toBeInTheDocument();
   });
 
-  it("treats a 403 from /me/menus as 'no access' — an answer, not an error to retry", async () => {
-    mockDb.failNext = { status: 403, code: "FORBIDDEN", message: "Access denied" };
-    renderApp();
-    expect(await screen.findByRole("heading", { name: /No access to the admin console/i })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
-  });
+  it("a renewed token that drops a tab takes it away, and moves the user off it", async () => {
+    renderApp("/users");
+    await screen.findByRole("heading", { name: "Users" });
+    await screen.findByText("jdoe"); // settled: nothing else will re-render the shell
 
-  it("shows an error with Retry — never a wrong sidebar — when the menus call fails, then recovers", async () => {
-    mockDb.failNext = { status: 500, code: "INTERNAL", message: "boom" };
-    renderApp();
-    const retry = await screen.findByRole("button", { name: "Retry" });
-    expect(screen.getByRole("alert")).toHaveTextContent(/Could not load your menus/);
-    expect(linkNames()).toEqual([]);
+    renewTokenWith(["admin-protocols"]); // a Super Admin took the other tabs from this user's role
 
-    await userEvent.setup().click(retry);
-    expect(await within(sidebar()).findByRole("link", { name: "Users" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
-  });
-
-  it("Retry also reloads the profile, so the header's error doesn't outlive an outage", async () => {
-    mockDb.failNext = { status: 500, code: "INTERNAL", message: "boom" };
-    let meCalls = 0;
-    server.use(
-      http.get("*/admin/v1/me", () => {
-        meCalls += 1;
-        return meCalls === 1
-          ? HttpResponse.json({ error: { code: "INTERNAL", message: "down" } }, { status: 500 })
-          : HttpResponse.json({ data: { id: "u-1", username: "jdoe", roles: ["SUPER_ADMIN"], facilityScope: null } });
-      }),
-    );
-    renderApp();
-    expect(await screen.findByText(/Could not load your profile/)).toBeInTheDocument();
-
-    await userEvent.setup().click(await screen.findByRole("button", { name: "Retry" }));
-
-    expect(await screen.findByText("jdoe")).toBeInTheDocument();
-    expect(screen.queryByText(/Could not load your profile/)).not.toBeInTheDocument();
-    expect(await within(sidebar()).findByRole("link", { name: "Users" })).toBeInTheDocument();
-  });
-
-  it("does not show a tab the API returns but this build can't draw", async () => {
-    mockDb.menus.push({
-      id: "m-x", menuKey: "admin-future", label: "Future", path: "/future", icon: "Icon", console: "ADMIN", sortOrder: 9, isActive: true,
-    });
-    mockDb.myAdminMenuKeys = ["admin-future", "admin-protocols"];
-    renderApp("/");
-    await within(sidebar()).findByRole("link", { name: "Protocols" });
+    expect(await screen.findByRole("heading", { name: "Protocols" })).toBeInTheDocument();
     expect(linkNames()).toEqual(["Protocols"]);
-    await waitFor(() => expect(location()).toBe("/protocols")); // no redirect loop onto the unknown tab
+    expect(location()).toBe("/protocols");
   });
 
-  it("re-checks the menus when the browser tab regains focus, so a removed tab disappears", async () => {
+  it("a renewed token that adds a tab shows it", async () => {
+    setTokenMenuKeys(["admin-protocols"]);
+    renderApp("/protocols");
+    await within(sidebar()).findByRole("link", { name: "Protocols" });
+    await screen.findByText("jdoe");
+
+    renewTokenWith(["admin-protocols", "admin-roles"]);
+
+    expect(await within(sidebar()).findByRole("link", { name: "Roles" })).toBeInTheDocument();
+    expect(linkNames()).toEqual(["Roles", "Protocols"]);
+  });
+
+  it("a renewed token with no tabs left shows the 'no access' screen", async () => {
     renderApp();
     await within(sidebar()).findByRole("link", { name: "Users" });
+    await screen.findByText("jdoe");
 
-    mockDb.myAdminMenuKeys = []; // a Super Admin just took this user's tabs away
-    window.dispatchEvent(new Event("visibilitychange")); // react-query listens on window
+    renewTokenWith([]);
 
     expect(await screen.findByRole("heading", { name: /No access to the admin console/i })).toBeInTheDocument();
     expect(linkNames()).toEqual([]);

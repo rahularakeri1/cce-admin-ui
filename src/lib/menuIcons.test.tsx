@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
-import { isKnownIcon, MENU_ICON_NAMES, MENU_ICONS, MenuIcon, suggestIcon } from "./menuIcons";
+import { isKnownIcon, MENU_ICONS, MenuIcon } from "./menuIcons";
 
-const SEEDED = [
-  // the seven insights menus (they match cce-insights-ui's own Sidebar.tsx)…
+// The icons GET /menus gives today (cce-admin-service MenuCatalog).
+const IN_USE = [
+  // the seven Insights pages (they match cce-insights-ui's own Sidebar.tsx; Patients shares Compliance's icon)…
   "ChartBarIcon",
   "BuildingOffice2Icon",
   "ClipboardDocumentCheckIcon",
@@ -18,15 +19,14 @@ const SEEDED = [
 ];
 
 describe("menu icons", () => {
-  it("can draw every icon the seeded menus already use", () => {
-    for (const name of SEEDED) expect(isKnownIcon(name), name).toBe(true);
+  it("can draw every icon the pages already use", () => {
+    for (const name of IN_USE) expect(isKnownIcon(name), name).toBe(true);
   });
 
-  it("offers a sorted, curated set of names", () => {
-    expect(MENU_ICON_NAMES.length).toBeGreaterThanOrEqual(60);
-    expect(MENU_ICON_NAMES.length).toBeLessThan(100); // curated, not all 300+
-    expect(MENU_ICON_NAMES).toEqual([...MENU_ICON_NAMES].sort());
-    expect(new Set(MENU_ICON_NAMES).size).toBe(MENU_ICON_NAMES.length);
+  it("is a curated set, not all 300+", () => {
+    const names = Object.keys(MENU_ICONS);
+    expect(names.length).toBeGreaterThanOrEqual(60);
+    expect(names.length).toBeLessThan(100);
   });
 
   it("every offered name really draws an icon", () => {
@@ -51,20 +51,14 @@ describe("menu icons", () => {
     }
   });
 
-  it("an unknown name shows a placeholder naming it, or a blank where asked", () => {
-    const placeholder = render(<MenuIcon name="NopeIcon" />);
-    expect(placeholder.container.querySelector("svg")).not.toBeNull();
-    expect(placeholder.container.firstElementChild).toHaveAttribute("title", "“NopeIcon” isn't an icon this console can draw");
-    placeholder.unmount();
-
-    const blank = render(<MenuIcon name="NopeIcon" unknown="blank" />);
-    expect(blank.container.querySelector("svg")).toBeNull();
+  it("an unknown name shows a placeholder naming it", () => {
+    const { container } = render(<MenuIcon name="NopeIcon" />);
+    expect(container.querySelector("svg")).not.toBeNull();
+    expect(container.firstElementChild).toHaveAttribute("title", "“NopeIcon” isn't an icon this console can draw");
   });
 
-  it("names are case-sensitive, but a case slip gets a suggestion", () => {
+  it("names are case-sensitive", () => {
     expect(isKnownIcon("chartbaricon")).toBe(false);
-    expect(suggestIcon("chartbaricon")).toBe("ChartBarIcon");
-    expect(suggestIcon(" ChartBarIcon ")).toBe("ChartBarIcon");
-    expect(suggestIcon("NopeIcon")).toBeNull();
+    expect(isKnownIcon("ChartBarIcon")).toBe(true);
   });
 });

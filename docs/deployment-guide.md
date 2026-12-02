@@ -13,10 +13,12 @@ COPY . .
 ARG VITE_KEYCLOAK_URL
 ARG VITE_KEYCLOAK_REALM="cce"
 ARG VITE_KEYCLOAK_CLIENT_ID="cce-admin-ui"
+ARG VITE_MENU_ROLES_CLIENT="cce-admin-ui"
 ARG VITE_API_BASE_URL=""
 ENV VITE_KEYCLOAK_URL=$VITE_KEYCLOAK_URL \
     VITE_KEYCLOAK_REALM=$VITE_KEYCLOAK_REALM \
     VITE_KEYCLOAK_CLIENT_ID=$VITE_KEYCLOAK_CLIENT_ID \
+    VITE_MENU_ROLES_CLIENT=$VITE_MENU_ROLES_CLIENT \
     VITE_API_BASE_URL=$VITE_API_BASE_URL
 RUN npm run build
 
@@ -61,6 +63,12 @@ not internet-facing
   seed file (`k8s/seeds/cce-realm.json` only has `gateway-service` and
   `openhim-emitter-adaptor`); add it there as part of this service's rollout rather than creating it
   by hand per environment.
+- The menu roles exist on that client (`menu-admin-users`, `menu-admin-roles`, `menu-admin-menus`,
+  `menu-admin-protocols`) and the console roles contain them — cce-admin-service creates them and copies the existing
+  role → menu settings at startup (improve/keycloak-menus phase 3). Keycloak puts them in the access token through the User
+  Client Role mapper of the realm's `roles` client scope, so the client needs that scope and full scope allowed (as
+  locally); the sidebar shows nothing without them. Keep the realm's access token
+  lifespan short (300 s, design §4) so a menu change reaches people within about 5 minutes.
 - At least one bootstrap `SUPER_ADMIN` user exists — see
   [cce-admin-service/docs/deployment-guide.md § First deploy](../../cce-admin-service/docs/deployment-guide.md#first-deploy-to-a-new-environment).
   There is no way to create the first user through this UI.

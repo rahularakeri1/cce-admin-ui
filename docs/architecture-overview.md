@@ -55,7 +55,7 @@ is a deliberate hardening choice, not an oversight; don't carry the insights-ui 
 | Styling | Tailwind CSS | 4.x | Same |
 | Icons | Heroicons | 2.x | Same |
 | Dates | date-fns | 4.x | Same |
-| Auth | `keycloak-js` 26, Authorization Code + PKCE (S256) | — | Same library; **mandatory**, own client id `cce-admin-ui`, `updateToken(70)` every 60s |
+| Auth | `keycloak-js` 26, Authorization Code + PKCE (S256) | — | Same library; **mandatory**, own client id `cce-admin-ui`, `updateToken(70)` every 60s, plus a forced renewal when the browser tab comes back into view (§3) |
 | Testing | Vitest + Testing Library + MSW | — | Same |
 | Build/run | Docker: `node:20-alpine` build → `caddy:2-alpine` runtime, port `3002` | — | Same pattern, different port |
 
@@ -63,7 +63,7 @@ is a deliberate hardening choice, not an oversight; don't carry the insights-ui 
 
 ```
 main.tsx (initAuth() runs and resolves BEFORE render — F-01)
-└── App.tsx (sidebar from GET /me/menus?console=ADMIN + header from GET /me — Milestone 7, reverses F-03)
+└── App.tsx (sidebar from the login token's menu keys + header from GET /me — improve/keycloak-menus phase 4)
     ├── /users           → UsersListPage        (F-10)
     ├── /users/new       → UserFormPage (create) (F-11)
     ├── /users/:id       → UserFormPage (edit)    (F-11)
@@ -71,31 +71,66 @@ main.tsx (initAuth() runs and resolves BEFORE render — F-01)
     ├── /roles/:id       → RoleDetailPage
     │   ├── Menus tab       (F-13)
     │   └── Permissions tab (F-14)
-    ├── /menus           → MenusCatalogPage      (F-15, Milestone 9)
-    ├── /menus/:id       → MenuFormPage (edit only; no add, Milestone 9 follow-up)
+    ├── /menus           → MenusCatalogPage      (F-15: a read-only list of the pages since improve/keycloak-menus phase 4)
     ├── /protocols       → ProtocolsListPage      (Milestone 8)
     ├── /protocols/new   → ProtocolUploadPage     (Milestone 8)
     └── /protocols/:id   → ProtocolDetailPage     (Milestone 8: view, retire)
 ```
 
-### Why the sidebar is driven by the API (Milestone 7 — this reversed the earlier static sidebar, F-03)
+### The sidebar comes from the login token (improve/keycloak-menus phase 4)
 
-> **Milestone 7 reversed the old decision** (F-03: a static Users / Roles / Menus sidebar, a user without
-> permission "still sees the link and gets an inline 403"). The sidebar is now built from
-> `GET /me/menus?console=ADMIN`, and a tab the user can't use is not shown. This is what lets a role that
-> carries only the Protocols tab see only that tab. See
-> [cce-admin-service architecture-overview.md §9.9](../../cce-admin-service/docs/architecture-overview.md#99-milestones-78--role-aware-console-and-protocol-management).
+> **History.** F-03 had a static Users / Roles / Menus sidebar. Milestone 7 replaced it with one built from
+> `GET /me/menus?console=ADMIN`, so a role that carries only the Protocols tab sees only that tab. Phase 4 of
+> improve/keycloak-menus keeps that behaviour but reads the tabs **from the login token** instead of asking the admin
+> service. See [cce-admin-service design-keycloak-menus.md](../../cce-admin-service/docs/design-keycloak-menus.md).
 
-`App.tsx` calls `useAdminMenus()` (`GET /me/menus?console=ADMIN`) and:
+**Who decides what.** Keycloak decides *which* tabs a person may see; this console's code decides how they look. Each tab
+is a Keycloak client role `menu-<key>` on the client `cce-admin-ui`, and a console role (e.g. `SUPER_ADMIN`) *contains*
+the menu roles of its tabs (a composite role). Keycloak then puts them in the access token by itself:
 
-- renders the returned tabs as the sidebar, in the API's order, each with its saved icon (`lib/menuIcons.tsx`: a curated
-  set of Heroicons outline names; none or unknown shows no icon there); a tab this build has no screen for is not shown;
+```json
+"resource_access": { "cce-admin-ui": { "roles": ["menu-admin-users", "menu-admin-roles", "menu-admin-menus", "menu-admin-protocols"] } }
+```
+
+**The fixed tab list** (`lib/adminTabs.ts`). Labels, icons and order live in code; changing them is a release:
+
+| Key | Label | Path | Icon | Order |
+|---|---|---|---|---|
+| `admin-users` | Users | `/users` | `UsersIcon` | 1 |
+| `admin-roles` | Roles | `/roles` | `ShieldCheckIcon` | 2 |
+| `admin-menus` | Menus | `/menus` | `Bars3Icon` | 3 |
+| `admin-protocols` | Protocols | `/protocols` | `DocumentTextIcon` | 4 |
+
+**Reading the token** (`auth/keycloak.ts`). The menu keys are the roles under
+`tokenParsed.resource_access[<menu-roles client>].roles` that start with `menu-`, with the prefix taken off. Roles of
+other clients, realm roles and roles without the prefix are ignored. The menu-roles client is `VITE_MENU_ROLES_CLIENT`
+(default `cce-admin-ui`), kept apart from the login client `VITE_KEYCLOAK_CLIENT_ID` so that signing in through a test
+copy of the client (e.g. `cce-admin-ui-menus`) still reads the menus held on `cce-admin-ui`.
+
+`App.tsx` calls `useAdminMenus()`, which takes the fixed list and keeps only the tabs whose key the token holds, and:
+
+- renders them as the sidebar, always in the fixed order above (never the token's order), each with its icon; a key this
+  build has no tab for (an Insights page, a tab from a later release) is ignored;
 - renders a route only for tabs the user has; any other URL (and `/`) redirects to the first allowed tab, which is
   the landing page;
-- shows a **"no access"** screen (with Sign out) when the user has no tab — or when the call answers `403`;
-- shows an **error with Retry** when the call fails otherwise, never a wrong or empty-looking sidebar;
-- re-checks on window focus, so a tab another admin just added or took away appears without a manual reload
-  (the service reads the user's roles from Keycloak on every call, not from the token, so there is no token-refresh lag).
+- shows a **"no access"** screen (with Sign out) when the token holds no tab.
+
+There is no loading or error state for the sidebar: the token is there before anything renders (F-01), and the sidebar
+works even when the admin service is down (only the header's profile, from `GET /me`, then says it could not load).
+
+**When a change shows.** The sidebar re-reads the token whenever keycloak-js reports a new one (`onAuthSuccess`,
+`onAuthRefreshSuccess`, subscribed through `useSyncExternalStore`), so a tab another admin added or took away appears or
+disappears at the person's next token renewal — no reload, and if they were on a tab they just lost they are moved to their
+first allowed one. Renewals happen:
+
+- every 60 s the console checks the token and renews it if it has under 70 s left (with Keycloak's 5-minute access
+  token, about every 4 minutes);
+- when the browser tab becomes visible again, the console forces a renewal (`updateToken(-1)`), at most once every 30 s;
+- if a renewal fails (the session ended), the console sends the person to sign in again.
+
+So a change reaches people within about 5 minutes, at once when they come back to the tab, or when they sign in again.
+(While the realm still issues 12-hour tokens, the 60 s check renews only near expiry; the tab-focus renewal still picks
+up a change when the person returns to the tab.)
 
 Hiding a tab is convenience, not security: `cce-admin-service` refuses every management endpoint to anyone but
 `SUPER_ADMIN` on its own, and `api_permissions` is still enforced at the gateway. A direct inline `403` (F-04)
@@ -107,11 +142,11 @@ remains the answer for an action a user reaches but may not perform.
 |---|---|---|
 | `pages/` | Route-level components | Compose `hooks/` + `components/`; never call `api/` directly (F-01–F-06) |
 | `components/` | Visual rendering | Stateless where possible |
-| `hooks/` | TanStack Query wrappers | One hook per API endpoint group; return `{ data, isLoading, error }` |
+| `hooks/` | TanStack Query wrappers (and `useAdminMenus`, which reads the token, not the API) | One hook per API endpoint group; return `{ data, isLoading, error }` |
 | `api/` | Typed `fetch` wrapper (`client.ts`) + one module per resource | No React dependencies; unwraps the `{data, pagination?}` / `{error:{code,message}}` envelope into `ApiError`. `protocolClient.ts` is the second wrapper (Milestone 8): `cce-protocol-service` is called **through the gateway** at `/v1/protocol`, with a different, un-enveloped body, so it maps the status (not the body) into `ApiError` |
-| `auth/` | `keycloak-js` init, token refresh, context | `initAuth()` blocks render (F-01) |
+| `auth/` | `keycloak-js` init, token renewal (60 s check, renew on tab focus), the menu keys in the token | `initAuth()` blocks render (F-01); components re-render on a new token through `subscribeToken` |
 | `schemas/` | Zod schemas | Mirror backend validation (UPPER_SNAKE_CASE role names, email format, required fields) so a client-side error surfaces before a round trip, but server errors by `error.code` still render (milestone note) |
-| `context/` | Current-user context from `GET /me` | Populates the header; the sidebar comes from `hooks/useAdminMenus.ts` (`GET /me/menus?console=ADMIN`, Milestone 7) |
+| `context/` | Current-user context from `GET /me` | Populates the header; the sidebar comes from `hooks/useAdminMenus.ts` (the login token's menu keys, §3) |
 
 ## 4. Data Flow — Mutation Lifecycle
 
@@ -166,7 +201,7 @@ wording rather than reusing the first.
 | `401 UNAUTHENTICATED` | Handled by the auth layer — token refresh or re-login, not a page-level error |
 | `403 FORBIDDEN` | Shown **inline on the screen that made the call** (F-04) — never a global error page, since a role may be allowed to view a list but not a specific action on it |
 | `404 USER_NOT_FOUND` / `ROLE_NOT_FOUND` / `MENU_NOT_FOUND` | "Not found" empty state on the detail page |
-| `409 DUPLICATE_ROLE_NAME` / `DUPLICATE_MENU_KEY` / `EMAIL_IN_USE` / `ROLE_IN_USE` / `SYSTEM_ROLE_IMMUTABLE` | Inline, next to the field or action that caused it |
+| `409 DUPLICATE_ROLE_NAME` / `EMAIL_IN_USE` / `ROLE_IN_USE` / `SYSTEM_ROLE_IMMUTABLE` / `ADMIN_MENU_REQUIRED` / `SUPER_ADMIN_MENU_REQUIRED` / `ADMIN_MENU_SUPER_ADMIN_ONLY` | Inline, next to the field or action that caused it |
 | `502 KEYCLOAK_SYNC_FAILED` | Distinct component (§4) — never a generic toast |
 
 ## 6. State Management
@@ -175,6 +210,7 @@ wording rather than reusing the first.
 |---|---|---|
 | Server state | TanStack Query | Users, roles, menus, permissions — all server-owned, no client mutation of cached data |
 | Form state | React Hook Form + Zod | Create/edit forms |
+| Signed-in person's tabs | The access token (`auth/keycloak.ts`, `useSyncExternalStore`) | The sidebar and route guard (§3); updates on every token renewal |
 | Current user | Context, from `GET /me` | Header display only — does **not** drive sidebar visibility (§3). Header states: loading; signed in as `username (ROLE, …)` or `(no roles)`; `403` → "Your account has no access to the admin console" (Keycloak login worked, but there is no local `ACTIVE` user); any other error → "Could not load your profile" |
 | UI state | `useState` | Active tab (Menus/Permissions), selected rows |
 
@@ -209,9 +245,10 @@ so their caches should invalidate independently too.
 </Routes>
 ```
 
-Sidebar (Milestone 7): built from `GET /me/menus?console=ADMIN` — **Users**, **Roles**, **Menus**,
-**Protocols** for a `SUPER_ADMIN`, only the entries a role carries for anyone else (see §3). What a user can
-actually *do* on a screen they reach is still governed by `api_permissions`, surfaced as inline `403`s.
+Sidebar: built from the menu keys in the login token — **Users**, **Roles**, **Menus**, **Protocols** for a
+`SUPER_ADMIN`, only the tabs a role carries for anyone else (see §3). `/menus/*` (an old bookmark to the removed edit
+form) redirects to `/menus`. What a user can actually *do* on a screen they reach is still governed by
+`api_permissions`, surfaced as inline `403`s.
 
 ## 8. Deployment
 

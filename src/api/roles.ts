@@ -32,17 +32,18 @@ export async function deleteRole(id: string): Promise<void> {
   await request<void>(`/roles/${id}`, { method: "DELETE" });
 }
 
-export async function getRoleMenuIds(id: string): Promise<string[]> {
-  return (await request<{ menuIds: string[] }>(`/roles/${id}/menus`)).data.menuIds;
+/** The menu keys the role holds (in Keycloak, as menu roles inside the role), in catalog order. */
+export async function getRoleMenuKeys(id: string): Promise<string[]> {
+  return (await request<{ menuKeys: string[] }>(`/roles/${id}/menus`)).data.menuKeys;
 }
 
-/** Full-replacement: always the complete desired set, never a diff. */
-export async function replaceRoleMenus(id: string, menuIds: string[]): Promise<string[]> {
-  const res = await request<{ menuIds: string[] }>(`/roles/${id}/menus`, {
+/** Full-replacement: always the complete desired set of menu keys, never a diff. */
+export async function replaceRoleMenus(id: string, menuKeys: string[]): Promise<string[]> {
+  const res = await request<{ menuKeys: string[] }>(`/roles/${id}/menus`, {
     method: "PUT",
-    body: JSON.stringify({ menuIds }),
+    body: JSON.stringify({ menuKeys }),
   });
-  return res.data.menuIds;
+  return res.data.menuKeys;
 }
 
 export const HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
