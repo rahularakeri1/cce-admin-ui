@@ -21,7 +21,7 @@ export interface MyMenu {
   icon: string | null;
 }
 
-/** The caller's menus for one console, from the DATABASE roles (so a role change shows on the next call). */
+/** The caller's menus for one console, from the roles Keycloak holds for them right now (so a role change shows on the next call). */
 export async function getMyMenus(console: ConsoleName): Promise<MyMenu[]> {
   return (await request<MyMenu[]>(`/me/menus?console=${console}`)).data;
 }

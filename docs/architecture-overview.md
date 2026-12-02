@@ -95,7 +95,7 @@ main.tsx (initAuth() runs and resolves BEFORE render — F-01)
 - shows a **"no access"** screen (with Sign out) when the user has no tab — or when the call answers `403`;
 - shows an **error with Retry** when the call fails otherwise, never a wrong or empty-looking sidebar;
 - re-checks on window focus, so a tab another admin just added or took away appears without a manual reload
-  (the service reads the user's database roles on every call, so there is no token-refresh lag).
+  (the service reads the user's roles from Keycloak on every call, not from the token, so there is no token-refresh lag).
 
 Hiding a tab is convenience, not security: `cce-admin-service` refuses every management endpoint to anyone but
 `SUPER_ADMIN` on its own, and `api_permissions` is still enforced at the gateway. A direct inline `403` (F-04)
