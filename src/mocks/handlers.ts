@@ -28,7 +28,7 @@ export interface MockUser {
   roles: string[];
   facilityScope: string | null;
   isSystem?: boolean;
-  lastLoginAt: string | null;
+  attention: "INVITE_PENDING" | "INVITE_EXPIRED" | "RESET_PENDING" | "EMAIL_UNVERIFIED" | null;
   createdAt: string;
 }
 
@@ -350,7 +350,7 @@ export const handlers = [
       status: "ACTIVE",
       roles: body.roleIds.map((id) => mockDb.roles.find((r) => r.id === id)?.name ?? id).sort(),
       facilityScope: body.facilityScope ?? null,
-      lastLoginAt: null,
+      attention: syncState.createUserEmailShouldFail ? "INVITE_EXPIRED" : "INVITE_PENDING",
       createdAt: new Date().toISOString(),
     };
     mockDb.users.push(user);

@@ -31,7 +31,7 @@ function addUser(over: Partial<MockUser> = {}): MockUser {
     status: "ACTIVE",
     roles: [],
     facilityScope: null,
-    lastLoginAt: "2026-11-20T10:00:00Z",
+    attention: null,
     createdAt: new Date(2026, 10, 1, 10, n).toISOString(),
     ...over,
   };
@@ -51,17 +51,21 @@ describe("UsersListPage", () => {
     expect(within(row).getByText("ACTIVE")).toBeInTheDocument();
   });
 
-  it("flags an ACTIVE user who has never logged in as 'Needs attention' — and nobody else", async () => {
-    addUser({ firstName: "Never", lastName: "Seen", lastLoginAt: null });
-    addUser({ firstName: "Has", lastName: "LoggedIn" });
-    addUser({ firstName: "Turned", lastName: "Off", status: "INACTIVE", lastLoginAt: null });
+  it("shows what needs attention from Keycloak — one badge per state — and nothing for healthy users", async () => {
+    addUser({ firstName: "Pend", lastName: "Ing", attention: "INVITE_PENDING" });
+    addUser({ firstName: "Exp", lastName: "Ired", attention: "INVITE_EXPIRED" });
+    addUser({ firstName: "Res", lastName: "Et", attention: "RESET_PENDING" });
+    addUser({ firstName: "Un", lastName: "Verified", attention: "EMAIL_UNVERIFIED" });
+    addUser({ firstName: "All", lastName: "Good" });
     renderPage();
 
-    const never = (await screen.findByText("Never Seen")).closest("tr")!;
-    expect(within(never).getByText("Needs attention")).toBeInTheDocument();
-    expect(within(never).getByText("Never")).toBeInTheDocument();
-    expect(within(screen.getByText("Has LoggedIn").closest("tr")!).queryByText("Needs attention")).not.toBeInTheDocument();
-    expect(within(screen.getByText("Turned Off").closest("tr")!).queryByText("Needs attention")).not.toBeInTheDocument();
+    const row = async (name: string) => (await screen.findByText(name)).closest("tr")!;
+    expect(within(await row("Pend Ing")).getByText("Invitation pending")).toBeInTheDocument();
+    expect(within(await row("Exp Ired")).getByText("Invite expired")).toBeInTheDocument();
+    expect(within(await row("Res Et")).getByText("Password reset pending")).toBeInTheDocument();
+    expect(within(await row("Un Verified")).getByText("Email not verified")).toBeInTheDocument();
+    expect(within(await row("All Good")).queryByText(/pending|expired|not verified/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Last login")).not.toBeInTheDocument(); // replaced by the Attention column
   });
 
   it("filters by status and by search, sending the filters to the server", async () => {
@@ -143,17 +147,20 @@ describe("UsersListPage", () => {
     expect(await screen.findByRole("link", { name: "Mira Live" })).toHaveAttribute("href", `/users/${u.id}`);
   });
 
-  it("offers 'Resend invite' only on needs-attention rows, and it calls the reset endpoint", async () => {
-    addUser({ firstName: "Never", lastName: "Seen", lastLoginAt: null });
-    addUser({ firstName: "Has", lastName: "LoggedIn" });
+  it("offers a resend only on needs-attention rows — worded for the state — and it calls the reset endpoint", async () => {
+    addUser({ firstName: "Pend", lastName: "Ing", attention: "INVITE_PENDING" });
+    addUser({ firstName: "Res", lastName: "Et", attention: "RESET_PENDING" });
+    addUser({ firstName: "All", lastName: "Good" });
     renderPage();
     const user = userEvent.setup();
 
-    const never = (await screen.findByText("Never Seen")).closest("tr")!;
-    expect(within(screen.getByText("Has LoggedIn").closest("tr")!).queryByRole("button", { name: "Resend invite" })).not.toBeInTheDocument();
+    const pending = (await screen.findByText("Pend Ing")).closest("tr")!;
+    const reset = (await screen.findByText("Res Et")).closest("tr")!;
+    expect(within(screen.getByText("All Good").closest("tr")!).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(reset).getByRole("button", { name: "Resend reset" })).toBeInTheDocument();
 
-    await user.click(within(never).getByRole("button", { name: "Resend invite" }));
-    expect(await within(never).findByText("Invitation sent")).toBeInTheDocument();
+    await user.click(within(pending).getByRole("button", { name: "Resend invite" }));
+    expect(await within(pending).findByText("Invitation sent")).toBeInTheDocument();
     expect(mockDb.resetCalls).toBe(1);
   });
 
