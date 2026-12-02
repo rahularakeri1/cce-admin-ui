@@ -3,7 +3,9 @@ import { useParams } from "react-router-dom";
 import { LockClosedIcon } from "@heroicons/react/24/outline";
 import { ApiError } from "../api/client";
 import { HTTP_METHODS, type HttpMethod, type Permission } from "../api/roles";
+import type { CatalogEntry } from "../api/permissionCatalog";
 import { InlineForbidden } from "../components/InlineForbidden";
+import { PermissionSuggestions } from "../components/PermissionSuggestions";
 import { SyncFailedNotice } from "../components/SyncFailedNotice";
 import {
   useRefreshRolePermissions,
@@ -11,7 +13,9 @@ import {
   useRolePermissions,
   useSaveRolePermissions,
 } from "../hooks/useRolePermissions";
+import { usePermissionCatalog } from "../hooks/usePermissionCatalog";
 import { useRole } from "../hooks/useRoles";
+import { addEntry, isCustomRow, removeEntry } from "../lib/permissionCatalog";
 import { validatePermissionRows } from "../schemas/permission";
 
 interface Row {
@@ -48,6 +52,7 @@ export default function RolePermissionsTab() {
   const save = useSaveRolePermissions(id);
   const resync = useResyncRole(id);
   const cache = useRefreshRolePermissions(id);
+  const catalog = usePermissionCatalog();
 
   const keyCounter = useRef(0);
   const nextKey = () => ++keyCounter.current;
@@ -76,6 +81,20 @@ export default function RolePermissionsTab() {
   const remove = (key: number) => edit(rows.filter((r) => r.key !== key));
   const add = () =>
     edit([...rows, { key: nextKey(), httpMethod: "GET", uriPattern: "", description: "", category: "" }]);
+  const entries: CatalogEntry[] = catalog.data ?? [];
+  // Ticking only fills in the rows below (Save is still a separate, explicit step); unticking takes the screen's rows out again.
+  const toggleSuggestion = (entry: CatalogEntry, ticked: boolean) =>
+    edit(
+      ticked
+        ? removeEntry(rows, entry, entries)
+        : addEntry(rows, entry, (r) => ({
+            key: nextKey(),
+            httpMethod: r.httpMethod as HttpMethod,
+            uriPattern: r.uriPattern,
+            description: r.description ?? "",
+            category: r.category ?? "",
+          })),
+    );
 
   function onSave() {
     const errors = validatePermissionRows(rows);
@@ -126,6 +145,14 @@ export default function RolePermissionsTab() {
         </p>
       )}
 
+      {!isSystem && catalog.isLoading && <p className="mb-3 text-sm text-gray-500">Loading suggestions…</p>}
+      {!isSystem && catalog.isError && (
+        <p role="status" className="mb-3 text-sm text-gray-600">
+          Suggestions are unavailable right now — you can still add rows by hand.
+        </p>
+      )}
+      {!isSystem && entries.length > 0 && <PermissionSuggestions entries={entries} rows={rows} onToggle={toggleSuggestion} />}
+
       <div className="overflow-x-auto rounded-md border border-gray-200 bg-white">
         <table className="w-full text-left text-sm">
           <thead className="bg-gray-50 text-xs uppercase text-gray-500">
@@ -170,6 +197,11 @@ export default function RolePermissionsTab() {
                     row.uriPattern
                   ) : (
                     <>
+                      {entries.length > 0 && row.uriPattern.trim() !== "" && isCustomRow(row, entries) && (
+                        <span className="mb-1 inline-block rounded-full bg-gray-100 px-2 py-0.5 font-sans text-xs text-gray-600">
+                          Custom
+                        </span>
+                      )}
                       <input
                         aria-label={`URI pattern, row ${i + 1}`}
                         aria-invalid={rowErrors[i] ? "true" : "false"}

@@ -202,3 +202,151 @@ describe("RolePermissionsTab", () => {
     expect(within(screen.getByRole("table")).queryByRole("button")).not.toBeInTheDocument();
   });
 });
+
+describe("RolePermissionsTab suggestions", () => {
+  const tick = (label: string) => screen.getByRole("checkbox", { name: `Suggested: ${label}` });
+
+  it("lists the screens grouped, and asks the service for the list once", async () => {
+    renderTab();
+    await screen.findByRole("heading", { name: "Suggested permissions" });
+
+    expect(screen.getByRole("heading", { name: "Insights pages" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Admin console" })).toBeInTheDocument();
+    expect(tick("Compliance")).not.toBeChecked();
+    expect(tick("Protocols")).not.toBeChecked();
+    expect(mockDb.permissionCatalogCalls).toBe(1);
+    expect(screen.getByText(/gateway applies saved changes when it restarts/)).toBeInTheDocument();
+  });
+
+  it("ticking a screen adds its rows to the table but saves nothing until Save", async () => {
+    renderTab();
+    const user = userEvent.setup();
+    await screen.findByRole("heading", { name: "Suggested permissions" });
+
+    await user.click(tick("Compliance"));
+
+    expect(screen.getByDisplayValue("/v1/insights/facilities/**")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("/v1/insights/lookups/**")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("/v1/insights/protocols/**")).toBeInTheDocument();
+    expect(tick("Compliance")).toBeChecked();
+    expect(saveButton()).toBeEnabled();
+    expect(mockDb.lastPermissionsPut).toBeNull(); // nothing sent yet
+    expect(mockDb.lastMenusPut).toBeNull(); // and menus are never touched
+  });
+
+  it("Save then sends the complete set, with the suggested rows' text and category", async () => {
+    mockDb.permissions["r-2"] = [{ id: 1, ...row("GET", "/v1/keep/**") }];
+    renderTab();
+    const user = userEvent.setup();
+    await screen.findByDisplayValue("/v1/keep/**");
+
+    await user.click(tick("Events"));
+    await user.click(saveButton());
+
+    await waitFor(() => expect(mockDb.lastPermissionsPut).not.toBeNull());
+    expect(mockDb.lastPermissionsPut!.body.permissions).toEqual([
+      row("GET", "/v1/keep/**"),
+      row("GET", "/v1/insights/events/**", "Event volume, trends and KPIs", "Insights"),
+      row("GET", "/v1/insights/lookups/**", "Filter lists: protocols, facilities, districts, practitioners, sources, patients", "Insights"),
+    ]);
+  });
+
+  it("shows a screen as ticked when the saved rows already contain all of its rows", async () => {
+    mockDb.permissions["r-2"] = [
+      { id: 1, ...row("GET", "/v1/insights/events/**") },
+      { id: 2, ...row("GET", "/v1/insights/lookups/**") },
+    ];
+    renderTab();
+    await screen.findByDisplayValue("/v1/insights/events/**");
+
+    expect(tick("Events")).toBeChecked();
+    expect(tick("Compliance")).not.toBeChecked();
+  });
+
+  it("unticking takes the screen's rows out again and leaves hand-typed rows alone", async () => {
+    mockDb.permissions["r-2"] = [
+      { id: 1, ...row("GET", "/v1/insights/events/**") },
+      { id: 2, ...row("GET", "/v1/insights/lookups/**") },
+      { id: 3, ...row("GET", "/v1/mine/**") },
+    ];
+    renderTab();
+    const user = userEvent.setup();
+    await screen.findByDisplayValue("/v1/mine/**");
+
+    await user.click(tick("Events"));
+
+    expect(screen.queryByDisplayValue("/v1/insights/events/**")).not.toBeInTheDocument();
+    expect(screen.queryByDisplayValue("/v1/insights/lookups/**")).not.toBeInTheDocument();
+    expect(screen.getByDisplayValue("/v1/mine/**")).toBeInTheDocument();
+    expect(tick("Events")).not.toBeChecked();
+  });
+
+  it("a half-added screen says so, and ticking it adds only what is missing without touching the existing row", async () => {
+    mockDb.permissions["r-2"] = [{ id: 1, ...row("GET", "/v1/insights/events/**", "my own wording") }];
+    renderTab();
+    const user = userEvent.setup();
+    await screen.findByDisplayValue("my own wording");
+
+    expect(screen.getByText("Partly added (1 of 2 rows)")).toBeInTheDocument();
+    expect(tick("Events")).not.toBeChecked();
+    await user.click(tick("Events"));
+
+    expect(screen.getAllByDisplayValue("/v1/insights/events/**")).toHaveLength(1); // not duplicated
+    expect(screen.getByDisplayValue("my own wording")).toBeInTheDocument(); // not overwritten
+    expect(screen.getByDisplayValue("/v1/insights/lookups/**")).toBeInTheDocument();
+    expect(tick("Events")).toBeChecked();
+  });
+
+  it("a screen whose rows another ticked screen already provides is shown ticked, disabled, and 'included in' it", async () => {
+    renderTab();
+    const user = userEvent.setup();
+    await screen.findByRole("heading", { name: "Suggested permissions" });
+
+    await user.click(tick("Dashboard")); // dashboard + deviations + facilities rows; Facilities needs only dashboard + facilities
+
+    expect(tick("Facilities")).toBeChecked();
+    expect(tick("Facilities")).toBeDisabled();
+    expect(screen.getByText("Included in Dashboard")).toBeInTheDocument();
+
+    // Untick Dashboard: only the row nobody else needs goes. Facilities still has both of its rows, so it stays ticked
+    // (now on its own, no longer disabled) and Dashboard shows as partly added.
+    await user.click(tick("Dashboard"));
+    expect(screen.queryByDisplayValue("/v1/insights/deviations/**")).not.toBeInTheDocument();
+    expect(screen.getByDisplayValue("/v1/insights/dashboard/**")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("/v1/insights/facilities/**")).toBeInTheDocument();
+    expect(tick("Dashboard")).not.toBeChecked();
+    expect(tick("Facilities")).toBeChecked();
+    expect(tick("Facilities")).toBeEnabled();
+    expect(screen.getByText("Partly added (2 of 3 rows)")).toBeInTheDocument();
+  });
+
+  it("marks rows no screen contains as custom", async () => {
+    mockDb.permissions["r-2"] = [
+      { id: 1, ...row("GET", "/v1/insights/events/**") },
+      { id: 2, ...row("GET", "/v1/mine/**") },
+    ];
+    renderTab();
+    await screen.findByDisplayValue("/v1/mine/**");
+
+    expect(screen.getAllByText("Custom")).toHaveLength(1);
+  });
+
+  it("without the list the tab still works: a notice, and rows can be added by hand", async () => {
+    mockDb.permissionCatalogFails = true;
+    renderTab();
+    const user = userEvent.setup();
+
+    expect(await screen.findByText(/Suggestions are unavailable right now/)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Suggested permissions" })).not.toBeInTheDocument();
+    await addRow(user, 1, "/v1/by-hand/**");
+    expect(saveButton()).toBeEnabled();
+  });
+
+  it("a system role shows no suggestions: its permissions are not editable here", async () => {
+    renderTab("r-2", { isSystem: true });
+    await screen.findByText(/System role/);
+
+    expect(screen.queryByRole("heading", { name: "Suggested permissions" })).not.toBeInTheDocument();
+  });
+});
+
