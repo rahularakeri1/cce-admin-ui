@@ -8,6 +8,8 @@ needs an actual design pass rather than guessing at layout.
 
 ## `/users` — Users List (F-10)
 
+> **Planned change (improve/keycloak-users, not in demo-client):** users and their roles come from Keycloak via the admin service (same API). The Users list drops the "last login" column; its "needs attention" badge becomes one of **Invitation pending**, **Invite expired**, **Password reset pending** or **Email not verified**, each with its resend action. Facility scope is stored as a Keycloak attribute. The Permissions tab says changes take effect within about a minute (no sync). See `cce-admin-service/docs/design-keycloak-users.md`.
+
 ```
 ┌─ Users ──────────────────────────────────────────────── [+ New User] ─┐
 │ [Search...] [Status ▾] [Role ▾] [Facility ▾]                          │
