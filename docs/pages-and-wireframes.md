@@ -8,7 +8,7 @@ needs an actual design pass rather than guessing at layout.
 
 ## `/users` — Users List (F-10)
 
-> **Done in phase 5 (improve/keycloak-users, not in demo-client):** the Users list replaces the **Last login** column with an **Attention** column, worked out from Keycloak by the admin service: **Invitation pending** (no password set yet, invite inside its 72 h window), **Invite expired**, **Password reset pending** (a reset email was sent and no new password chosen yet) and **Email not verified**, each with a one-click resend ("Resend invite" / "Resend reset" / "Resend verification" — the same reset endpoint). The detail page shows the same badge and, for an invitation, words the action "Resend invitation". Facility scope is stored as a Keycloak attribute (and on the access token). The Permissions tab wording ("takes effect within about a minute") is not part of this phase: gateway-service is unchanged, so permission changes apply after a gateway restart. See `cce-admin-service/docs/design-keycloak-users.md`.
+> **Done in phase 5 (improve/keycloak-users, not in demo-client):** the Users list replaces the **Last login** column with an **Attention** column, worked out from Keycloak by the admin service: **Invitation pending** (no password set yet, invite inside its 72 h window), **Invite expired**, **Password reset pending** (a reset email was sent and no new password chosen yet) and **Email not verified**, each with a one-click resend ("Resend invite" / "Resend reset" / "Resend verification" — the same reset endpoint). The detail page shows the same badge and, for an invitation, words the action "Resend invitation". Facility scope is stored as a Keycloak attribute (and on the access token). The Permissions tab wording ("takes effect within about a minute") is not part of this phase: gateway-service is unchanged, so permission changes apply after a gateway restart. **Done in phase 6:** people exist only in Keycloak, so a user's `id` is their Keycloak id, anyone created directly in Keycloak simply appears in the list (no import), and a system account is marked by the Keycloak attribute `cce_system`. The UI needed no code change for this. See `cce-admin-service/docs/design-keycloak-users.md`.
 
 ```
 ┌─ Users ──────────────────────────────────────────────── [+ New User] ─┐
@@ -37,15 +37,13 @@ needs an actual design pass rather than guessing at layout.
   (`PATCH /users/:id/status`, confirm dialog), **reset password**
   (`POST /users/:id/reset-password`, confirm dialog — "an email will be sent, no password shown
   here").
-- **"Needs attention" indicator** (the `⚠ asmith` row above): shown for any row where
-  `status = ACTIVE` and `last_login_at` is empty — this user was created but has never completed
-  verify-email/set-password, so they still can't log in. Purely a derived client-side flag from two
-  columns already in the response, not a new field or endpoint. Clicking it (or the row's reset
-  action) resends the same invite email — same `POST /users/:id/reset-password` call every other row
-  has, just surfaced more prominently here since it's actionable rather than routine
-  ([cce-admin-service api-reference.md § reset-password](../../cce-admin-service/docs/api-reference.md)).
-  A row with `last_login_at` populated — even if stale/old — never shows this; that's a distinct
-  "dormant account" concern, not this indicator.
+- **"Needs attention" indicator** (the `⚠ asmith` row above; since improve/keycloak-users it is the **Attention** column — see the
+  note at the top of this page): shown for an enabled person who cannot sign in yet or whose email is unverified. The admin service
+  works it out from Keycloak and returns it as the `attention` field (`INVITE_PENDING`, `INVITE_EXPIRED`, `RESET_PENDING`,
+  `EMAIL_UNVERIFIED`; empty when nothing needs attention). Clicking it (or the row's reset action) resends the same invite email — same
+  `POST /users/:id/reset-password` call every other row has, just surfaced more prominently here since it's actionable rather than routine
+  ([cce-admin-service api-reference.md § reset-password](../../cce-admin-service/docs/api-reference.md)). A "never logged in" signal no
+  longer exists: Keycloak, not the console, owns sign-ins, and the console records no last-login time.
 - Pagination is server-side (the `pagination` envelope block): fixed page size 20 with **Previous / Next**
   and a "Showing 21–25 of 25" range — no page-size dropdown or page numbers yet. The previous page's
   rows stay on screen while the next one loads. Newest users first.
@@ -86,7 +84,7 @@ needs an actual design pass rather than guessing at layout.
   successfully) — the same confirmation, plus an amber banner with the warning text, not a blocking
   error. The "needs attention" indicator on the Users list
   catches this too if the banner is missed, so this isn't the only safety net.
-- **Detail page (Milestone 6)** — `/users/:id` shows the user's name, username, email, status and last login, then
+- **Detail page (Milestone 6)** — `/users/:id` shows the user's name, username, email and status, then
   four independent sections, each a `<section>` with its own button, pending state and error surface:
   **Profile** (first/last name, email, facility; username shown as permanent; Save disabled until changed; a hint
   appears while the email is being changed — it is marked unverified, they must sign in again), **Roles**
