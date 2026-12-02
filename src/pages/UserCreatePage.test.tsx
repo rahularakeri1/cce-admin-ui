@@ -68,7 +68,7 @@ describe("UserCreatePage", () => {
   it("shows EMAIL_IN_USE inline on the email field", async () => {
     mockDb.users.push({
       id: "u-1", username: "taken", email: "mira@example.org", firstName: "T", lastName: "T", status: "ACTIVE",
-      roles: [], facilityScope: null, lastLoginAt: null, createdAt: "2026-11-01T00:00:00Z",
+      roles: [], facilityScope: null, attention: null, createdAt: "2026-11-01T00:00:00Z",
     });
     renderPage();
     const user = userEvent.setup();
@@ -84,7 +84,7 @@ describe("UserCreatePage", () => {
   it("shows USERNAME_IN_USE inline on the username field", async () => {
     mockDb.users.push({
       id: "u-1", username: "mira.live", email: "other@example.org", firstName: "T", lastName: "T", status: "ACTIVE",
-      roles: [], facilityScope: null, lastLoginAt: null, createdAt: "2026-11-01T00:00:00Z",
+      roles: [], facilityScope: null, attention: null, createdAt: "2026-11-01T00:00:00Z",
     });
     renderPage();
     const user = userEvent.setup();

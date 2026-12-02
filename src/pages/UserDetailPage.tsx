@@ -1,3 +1,4 @@
+import { ATTENTION, isInvitation } from "../lib/attention";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
@@ -233,7 +234,7 @@ function PasswordSection({ user }: { user: User }) {
   const reset = useResetUserPassword(user.id);
   const [confirming, setConfirming] = useState(false);
   const [sent, setSent] = useState(false);
-  const neverLoggedIn = user.lastLoginAt === null;
+  const invitation = isInvitation(user.attention);
   const active = user.status === "ACTIVE";
 
   return (
@@ -242,8 +243,8 @@ function PasswordSection({ user }: { user: User }) {
         Password &amp; invitation
       </h2>
       <p className="mt-2 text-sm text-gray-700">
-        {neverLoggedIn
-          ? "This user has never signed in. Resend the invitation so they can verify their email and set a password."
+        {invitation
+          ? "This user hasn't set a password yet. Resend the invitation so they can verify their email and set one."
           : "Send a fresh link to verify their email and set a new password. No password is shown or stored here."}{" "}
         The link is valid for 72 hours and replaces any earlier one.
       </p>
@@ -257,7 +258,7 @@ function PasswordSection({ user }: { user: User }) {
         {!active && <p className="text-sm text-gray-600">Reactivate this user first — an inactive account can't use the link.</p>}
         {active && !confirming && (
           <button type="button" onClick={() => { setSent(false); setConfirming(true); }} className={secondary}>
-            {neverLoggedIn ? "Resend invitation" : "Send password reset email"}
+            {invitation ? "Resend invitation" : "Send password reset email"}
           </button>
         )}
         {active && confirming && (
@@ -300,7 +301,6 @@ export default function UserDetailPage() {
   if (error instanceof ApiError && error.status === 403) return <InlineForbidden message="You can't view this user." />;
   if (error || !user) return <p role="alert" className="text-sm text-red-700">Could not load this user — try reloading.</p>;
 
-  const needsAttention = user.status === "ACTIVE" && user.lastLoginAt === null;
   return (
     <div className="max-w-2xl space-y-4">
       <Link to="/users" className="text-sm text-blue-700 hover:underline">
@@ -311,10 +311,11 @@ export default function UserDetailPage() {
           {user.firstName} {user.lastName}
         </h1>
         <p className="mt-1 text-sm text-gray-600">
-          <span className="font-mono">{user.username}</span> {user.isSystem && <span className="rounded bg-blue-50 px-1.5 py-0.5 text-xs font-medium text-blue-800">System</span>} · {user.email} · {user.status === "ACTIVE" ? "Active" : "Inactive"} · last login{" "}
-          {user.lastLoginAt ? format(new Date(user.lastLoginAt), "yyyy-MM-dd HH:mm") : "never"}
-          {needsAttention && (
-            <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">Needs attention</span>
+          <span className="font-mono">{user.username}</span> {user.isSystem && <span className="rounded bg-blue-50 px-1.5 py-0.5 text-xs font-medium text-blue-800">System</span>} · {user.email} · {user.status === "ACTIVE" ? "Active" : "Inactive"}
+          {user.attention && (
+            <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800" title={ATTENTION[user.attention].title}>
+              {ATTENTION[user.attention].label}
+            </span>
           )}
         </p>
       </div>

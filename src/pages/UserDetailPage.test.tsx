@@ -19,7 +19,7 @@ function seed(over: Partial<MockUser> = {}): MockUser {
     status: "ACTIVE",
     roles: ["FACILITY_ADMIN"],
     facilityScope: "Kigali",
-    lastLoginAt: "2026-11-20T10:00:00Z",
+    attention: null,
     createdAt: "2026-11-01T10:00:00Z",
     ...over,
   };
@@ -322,8 +322,8 @@ describe("UserDetailPage", () => {
     expect(mockDb.resetCalls).toBe(1);
   });
 
-  it("calls it 'Resend invitation' for a user who has never signed in — same endpoint", async () => {
-    seed({ lastLoginAt: null });
+  it("calls it 'Resend invitation' for a user whose invitation is pending — same endpoint", async () => {
+    seed({ attention: "INVITE_PENDING" });
     renderPage();
     const user = userEvent.setup();
     await screen.findByRole("heading", { name: "Mira Live" });
@@ -334,7 +334,15 @@ describe("UserDetailPage", () => {
 
     expect(await within(pw).findByText(/Email sent to/)).toBeInTheDocument();
     expect(mockDb.resetCalls).toBe(1);
-    expect(screen.getByText("Needs attention")).toBeInTheDocument();
+    expect(screen.getByText("Invitation pending")).toBeInTheDocument();
+  });
+
+  it("shows no attention badge for a healthy user, and keeps the reset wording", async () => {
+    seed({ attention: null });
+    renderPage();
+    await screen.findByRole("heading", { name: "Mira Live" });
+    expect(screen.queryByText("Invitation pending")).not.toBeInTheDocument();
+    expect(within(section("Password & invitation")).getByRole("button", { name: "Send password reset email" })).toBeInTheDocument();
   });
 
   it("is unavailable for an inactive user, with the reason", async () => {
