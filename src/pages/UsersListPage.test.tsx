@@ -51,6 +51,17 @@ describe("UsersListPage", () => {
     expect(within(row).getByText("ACTIVE")).toBeInTheDocument();
   });
 
+  it("names a person by their username when they have no first or last name", async () => {
+    addUser({ username: "nameless.one", firstName: null, lastName: null });
+    addUser({ username: "solo.name", firstName: "Solo", lastName: null });
+    renderPage();
+
+    const nameless = (await screen.findByRole("link", { name: "nameless.one" })).closest("tr")!;
+    expect(within(nameless).getAllByText("nameless.one")).toHaveLength(1); // not repeated under the link
+    const solo = screen.getByRole("link", { name: "Solo" }).closest("tr")!;
+    expect(within(solo).getByText("solo.name")).toBeInTheDocument(); // a named person keeps the username underneath
+  });
+
   it("shows what needs attention from Keycloak — one badge per state — and nothing for healthy users", async () => {
     addUser({ firstName: "Pend", lastName: "Ing", attention: "INVITE_PENDING" });
     addUser({ firstName: "Exp", lastName: "Ired", attention: "INVITE_EXPIRED" });

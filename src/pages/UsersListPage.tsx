@@ -8,6 +8,7 @@ import { useResetUserPassword } from "../hooks/useUser";
 import { useRoles } from "../hooks/useRoles";
 import { useUsers } from "../hooks/useUsers";
 import { ATTENTION } from "../lib/attention";
+import { displayName, fullName } from "../lib/userName";
 
 const PAGE_SIZE = 20;
 
@@ -178,14 +179,14 @@ export default function UsersListPage() {
                   <tr key={u.id} className="border-t border-gray-100 align-top">
                     <td className="px-4 py-3">
                       <Link to={`/users/${u.id}`} className="font-medium text-blue-700 hover:underline">
-                        {u.firstName} {u.lastName}
+                        {displayName(u)}
                       </Link>
                       {u.isSystem && (
                         <span className="ml-2 rounded bg-blue-50 px-1.5 py-0.5 text-xs font-medium text-blue-800" title="Created by the platform — read-only">
                           System
                         </span>
                       )}
-                      <div className="font-mono text-xs text-gray-500">{u.username}</div>
+                      {fullName(u) && <div className="font-mono text-xs text-gray-500">{u.username}</div>}
                     </td>
                     <td className="px-4 py-3 text-gray-700">{u.email}</td>
                     <td className="px-4 py-3">

@@ -49,6 +49,22 @@ describe("UserCreatePage", () => {
     expect(mockDb.users).toHaveLength(1);
   });
 
+  it("only username and email are required: names are optional, like in Keycloak", async () => {
+    renderPage();
+    const user = userEvent.setup();
+    expect(screen.getByLabelText(/^First name$/)).toBeInTheDocument(); // no asterisk on the optional names
+    expect(screen.getByLabelText(/^Last name$/)).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/^Username/), "nameless.one");
+    await user.type(screen.getByLabelText(/^Email/), "nameless@example.org");
+    await submit(user);
+
+    expect(await screen.findByRole("heading", { name: "User created" })).toBeInTheDocument();
+    expect(screen.getByText(/nameless\.one \(nameless@example\.org\) was created with no roles/)).toBeInTheDocument();
+    expect(mockDb.users[0].firstName).toBeNull();
+    expect(mockDb.users[0].lastName).toBeNull();
+  });
+
   it("validates client-side and sends nothing: required fields, email format, username", async () => {
     renderPage();
     const user = userEvent.setup();

@@ -10,8 +10,9 @@ export const createUserSchema = z.object({
     .max(100, "At most 100 characters")
     .regex(/^[A-Za-z0-9._@+-]+$/, "Letters, digits and . _ @ + - only"),
   email: z.string().trim().min(1, "Email is required").email("Enter a valid email address").max(255),
-  firstName: z.string().trim().min(1, "First name is required").max(100),
-  lastName: z.string().trim().min(1, "Last name is required").max(100),
+  // Optional, as in Keycloak (only username is required there); email stays required because the invitation is an email.
+  firstName: z.string().trim().max(100, "At most 100 characters").optional(),
+  lastName: z.string().trim().max(100, "At most 100 characters").optional(),
   facilityScope: z.string().trim().max(255).optional(),
 });
 

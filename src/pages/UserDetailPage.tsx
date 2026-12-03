@@ -1,4 +1,5 @@
 import { ATTENTION, isInvitation } from "../lib/attention";
+import { displayName } from "../lib/userName";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
@@ -43,7 +44,7 @@ function ProfileSection({ user, readOnly }: { user: User; readOnly: boolean }) {
     formState: { errors, isDirty },
   } = useForm<UpdateUserForm>({
     resolver: zodResolver(updateUserSchema),
-    values: { firstName: user.firstName, lastName: user.lastName, email: user.email, facilityScope: user.facilityScope ?? "" },
+    values: { firstName: user.firstName ?? "", lastName: user.lastName ?? "", email: user.email, facilityScope: user.facilityScope ?? "" },
     resetOptions: { keepDirtyValues: true },
   });
   const emailChanging = watch("email")?.trim().toLowerCase() !== user.email;
@@ -57,7 +58,7 @@ function ProfileSection({ user, readOnly }: { user: User; readOnly: boolean }) {
         onSuccess: ({ user: next, warnings: w }) => {
           setWarnings(w);
           setSaved(true);
-          reset({ firstName: next.firstName, lastName: next.lastName, email: next.email, facilityScope: next.facilityScope ?? "" });
+          reset({ firstName: next.firstName ?? "", lastName: next.lastName ?? "", email: next.email, facilityScope: next.facilityScope ?? "" });
         },
         onError: (err) => {
           if (err instanceof ApiError && err.code === "EMAIL_IN_USE") {
@@ -210,7 +211,7 @@ function StatusSection({ user, isSelf }: { user: User; isSelf: boolean }) {
         {!user.isSystem && !(active && isSelf) && confirming && (
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="text-gray-800">
-              {active ? `Deactivate ${user.firstName} ${user.lastName}?` : `Reactivate ${user.firstName} ${user.lastName}?`}
+              {active ? `Deactivate ${displayName(user)}?` : `Reactivate ${displayName(user)}?`}
             </span>
             <button
               type="button"
@@ -308,7 +309,7 @@ export default function UserDetailPage() {
       </Link>
       <div>
         <h1 className="text-xl font-semibold text-gray-900">
-          {user.firstName} {user.lastName}
+          {displayName(user)}
         </h1>
         <p className="mt-1 text-sm text-gray-600">
           <span className="font-mono">{user.username}</span> {user.isSystem && <span className="rounded bg-blue-50 px-1.5 py-0.5 text-xs font-medium text-blue-800">System</span>} · {user.email} · {user.status === "ACTIVE" ? "Active" : "Inactive"}
