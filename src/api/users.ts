@@ -6,8 +6,9 @@ export interface User {
   id: string;
   username: string;
   email: string;
-  firstName: string;
-  lastName: string;
+  /** null when not set: Keycloak only requires a username. */
+  firstName: string | null;
+  lastName: string | null;
   status: "ACTIVE" | "INACTIVE";
   roles: string[];
   facilityScope: string | null;
@@ -35,8 +36,8 @@ export interface UserList {
 export interface CreateUserInput {
   username: string;
   email: string;
-  firstName: string;
-  lastName: string;
+  firstName?: string;
+  lastName?: string;
   facilityScope?: string;
   roleIds: string[];
 }
@@ -63,8 +64,9 @@ export async function createUser(input: CreateUserInput): Promise<CreatedUser> {
 }
 
 export interface UpdateUserInput {
-  firstName: string;
-  lastName: string;
+  /** An empty string clears the name. */
+  firstName?: string;
+  lastName?: string;
   email: string;
   facilityScope?: string;
 }

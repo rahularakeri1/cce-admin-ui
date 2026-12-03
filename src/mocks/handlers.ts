@@ -18,12 +18,17 @@ interface MockPermission {
   category: string | null;
 }
 
+/** Mirrors the server: an empty or missing optional text field is stored as null. */
+function blankToNull(value: string | undefined): string | null {
+  return value && value.trim() ? value.trim() : null;
+}
+
 export interface MockUser {
   id: string;
   username: string;
   email: string;
-  firstName: string;
-  lastName: string;
+  firstName: string | null;
+  lastName: string | null;
   status: "ACTIVE" | "INACTIVE";
   roles: string[];
   facilityScope: string | null;
@@ -272,7 +277,7 @@ export const handlers = [
       .filter((u) => !roleId || (roleName !== undefined && u.roles.includes(roleName)))
       .filter((u) => !facility || (u.facilityScope ?? "").toLowerCase() === facility)
       .filter(
-        (u) => !q || [u.username, u.email, u.firstName, u.lastName].some((f) => f.toLowerCase().includes(q)),
+        (u) => !q || [u.username, u.email, u.firstName, u.lastName].some((f) => (f ?? "").toLowerCase().includes(q)),
       )
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return HttpResponse.json({
@@ -286,8 +291,8 @@ export const handlers = [
     const body = (await request.json()) as {
       username: string;
       email: string;
-      firstName: string;
-      lastName: string;
+      firstName?: string;
+      lastName?: string;
       facilityScope?: string;
       roleIds: string[];
     };
@@ -321,8 +326,8 @@ export const handlers = [
       id: `u-${mockDb.nextUserId++}`,
       username: body.username.toLowerCase(),
       email,
-      firstName: body.firstName,
-      lastName: body.lastName,
+      firstName: blankToNull(body.firstName), // like the server: a blank name is "not set"
+      lastName: blankToNull(body.lastName),
       status: "ACTIVE",
       roles: body.roleIds.map((id) => mockDb.roles.find((r) => r.id === id)?.name ?? id).sort(),
       facilityScope: body.facilityScope ?? null,
@@ -355,14 +360,14 @@ export const handlers = [
         { status: 409 },
       );
     }
-    const body = (await request.json()) as { firstName: string; lastName: string; email: string; facilityScope?: string };
+    const body = (await request.json()) as { firstName?: string; lastName?: string; email: string; facilityScope?: string };
     mockDb.lastUserPut = body;
     const email = body.email.toLowerCase();
     if (mockDb.users.some((u) => u.id !== user.id && u.email === email)) {
       return HttpResponse.json({ error: { code: "EMAIL_IN_USE", message: `Email already in use: ${email}` } }, { status: 409 });
     }
     const emailChanged = email !== user.email;
-    Object.assign(user, { firstName: body.firstName, lastName: body.lastName, email, facilityScope: body.facilityScope ?? null });
+    Object.assign(user, { firstName: blankToNull(body.firstName), lastName: blankToNull(body.lastName), email, facilityScope: body.facilityScope ?? null });
     const warnings =
       emailChanged && syncState.createUserEmailShouldFail
         ? ["The new email address was saved, but the verification email could not be sent — use Reset Password to resend"]

@@ -160,7 +160,7 @@ describe("UserDetailPage", () => {
     expect(mockDb.users[0].email).toBe("new@example.org"); // still saved
   });
 
-  it("validates client-side and sends nothing: blank name, bad email", async () => {
+  it("validates client-side and sends nothing: bad email (a blank name is allowed)", async () => {
     seed();
     renderPage();
     const user = userEvent.setup();
@@ -171,9 +171,28 @@ describe("UserDetailPage", () => {
     await user.type(screen.getByLabelText("Email"), "not-an-email");
     await user.click(screen.getByRole("button", { name: "Save profile" }));
 
-    expect(await screen.findByText("First name is required")).toBeInTheDocument();
-    expect(screen.getByText(/valid email address/)).toBeInTheDocument();
+    expect(await screen.findByText(/valid email address/)).toBeInTheDocument();
+    expect(screen.queryByText(/name is required/i)).not.toBeInTheDocument();
     expect(mockDb.lastUserPut).toBeNull();
+  });
+
+  it("a person with no name shows their username, and a name can be cleared and saved", async () => {
+    seed({ firstName: null, lastName: null });
+    renderPage();
+    const user = userEvent.setup();
+
+    expect(await screen.findByRole("heading", { name: "mira.live" })).toBeInTheDocument();
+    expect(screen.getByLabelText("First name")).toHaveValue("");
+
+    await user.type(screen.getByLabelText("First name"), "Mira");
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    expect(await screen.findByRole("heading", { name: "Mira" })).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText("First name"));
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    expect(await screen.findByRole("heading", { name: "mira.live" })).toBeInTheDocument();
+    expect(mockDb.lastUserPut).toMatchObject({ firstName: "", lastName: "" }); // an empty string is what clears a name on the server
+    expect(mockDb.users[0].firstName).toBeNull();
   });
 
   it("a Keycloak failure on the profile shows the 'nothing was saved' notice and keeps what was typed", async () => {

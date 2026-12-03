@@ -54,8 +54,8 @@ needs an actual design pass rather than guessing at layout.
 ┌─ New User ───────────────────────────────────────┐
 │ Username *      [___________]                    │
 │ Email *         [___________]                    │
-│ First name *    [___________]                    │
-│ Last name *     [___________]                    │
+│ First name      [___________]                    │
+│ Last name       [___________]                    │
 │ Facility scope  [___________]  (free text — not  │
 │                                  validated against│
 │                                  a facility list   │
@@ -73,6 +73,11 @@ needs an actual design pass rather than guessing at layout.
   `502 KEYCLOAK_SYNC_FAILED` shows the shared `SyncFailedNotice` in its **"nothing was saved"** wording
   (the whole creation was rolled back, so there is no Re-sync — just submit again; what was typed is kept).
 - Roles may be left empty (the server allows a user with no roles); the wireframe's `*` is not enforced.
+- **Only Username and Email are required** — like Keycloak, which requires only a username (the email stays required because the invitation and
+  every password reset is an email). First and last name are optional: a blank one is saved as "not set", and anywhere the person is named on
+  screen (Users list, detail heading, the "Deactivate …?" prompt, the "User created" message) the console falls back to their **username**
+  (`lib/userName.ts`). On the Users list the username line under the name is shown only when there is a name to sit above it. Clearing a name in
+  the Profile section and saving clears it in Keycloak.
 - **Create posts once** — no separate "sync" step shown to the user; `POST /users` does Keycloak
   provisioning, role assignment, the local insert, and triggers the invite email automatically,
   server-side, in one call (F-11). The submit button shows a pending state (no optimistic nav) until

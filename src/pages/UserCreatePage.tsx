@@ -8,6 +8,7 @@ import { InlineForbidden } from "../components/InlineForbidden";
 import { SyncFailedNotice } from "../components/SyncFailedNotice";
 import { useRoles } from "../hooks/useRoles";
 import { useCreateUser } from "../hooks/useUsers";
+import { displayName } from "../lib/userName";
 import { createUserSchema, type CreateUserForm } from "../schemas/user";
 
 export default function UserCreatePage() {
@@ -62,7 +63,7 @@ export default function UserCreatePage() {
         <h1 className="text-xl font-semibold text-gray-900">User created</h1>
         <div role="status" className="mt-4 rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-900">
           <p className="font-medium">
-            {created.user.firstName} {created.user.lastName} ({created.user.email}) was created
+            {displayName(created.user)} ({created.user.email}) was created
             {created.user.roles.length > 0 ? ` with ${created.user.roles.join(", ")}` : " with no roles"}.
           </p>
         </div>
@@ -125,8 +126,8 @@ export default function UserCreatePage() {
         {field("username", "Username", { required: true })}
         {field("email", "Email", { required: true, type: "email" })}
         <div className="grid grid-cols-2 gap-4">
-          {field("firstName", "First name", { required: true })}
-          {field("lastName", "Last name", { required: true })}
+          {field("firstName", "First name")}
+          {field("lastName", "Last name")}
         </div>
         {field("facilityScope", "Facility")}
 
