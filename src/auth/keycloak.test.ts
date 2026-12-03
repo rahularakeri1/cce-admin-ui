@@ -28,7 +28,7 @@ describe("menu keys from the access token", () => {
   it("ignores other clients and realm roles, even when they look like menus", () => {
     const token = tokenWithClientRoles(["menu-admin-roles"]);
     token.realm_access = { roles: ["menu-admin-users"] };
-    token.resource_access!["cce-insights-ui"] = { roles: ["menu-dashboard", "menu-admin-menus"] };
+    token.resource_access!["cce-insights-ui"] = { roles: ["menu-dashboard", "menu-admin-users"] };
     expect(menuKeysFromToken(token)).toEqual(["admin-roles"]);
   });
 

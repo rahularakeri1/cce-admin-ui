@@ -1,5 +1,5 @@
 import type { ComponentType, SVGProps } from "react";
-import { Bars3Icon, DocumentTextIcon, ShieldCheckIcon, UsersIcon } from "@heroicons/react/24/outline";
+import { DocumentTextIcon, ShieldCheckIcon, UsersIcon } from "@heroicons/react/24/outline";
 
 export interface AdminTab {
   /** The menu key; the person's token carries it as the role `menu-<key>` on the menu-roles client. */
@@ -16,7 +16,6 @@ export interface AdminTab {
 export const ADMIN_TABS: readonly AdminTab[] = [
   { key: "admin-users", label: "Users", path: "/users", icon: UsersIcon },
   { key: "admin-roles", label: "Roles", path: "/roles", icon: ShieldCheckIcon },
-  { key: "admin-menus", label: "Menus", path: "/menus", icon: Bars3Icon },
   { key: "admin-protocols", label: "Protocols", path: "/protocols", icon: DocumentTextIcon },
 ];
 

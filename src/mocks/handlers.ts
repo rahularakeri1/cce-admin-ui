@@ -42,15 +42,14 @@ export interface MockMenu {
   sortOrder: number;
 }
 
-// Three of the Insights pages, then the four admin console tabs — the order GET /menus answers in.
+// Three of the Insights pages, then the three admin console tabs — the order GET /menus answers in.
 const seedMenus = (): MockMenu[] => [
   { menuKey: "dashboard", console: "INSIGHTS", label: "Dashboard", path: "/", icon: "ChartBarIcon", sortOrder: 1 },
   { menuKey: "facilities", console: "INSIGHTS", label: "Facilities", path: "/facilities", icon: "BuildingOffice2Icon", sortOrder: 2 },
   { menuKey: "compliance", console: "INSIGHTS", label: "Compliance", path: "/compliance", icon: "ClipboardDocumentCheckIcon", sortOrder: 3 },
   { menuKey: "admin-users", console: "ADMIN", label: "Users", path: "/users", icon: "UsersIcon", sortOrder: 1 },
   { menuKey: "admin-roles", console: "ADMIN", label: "Roles", path: "/roles", icon: "ShieldCheckIcon", sortOrder: 2 },
-  { menuKey: "admin-menus", console: "ADMIN", label: "Menus", path: "/menus", icon: "Bars3Icon", sortOrder: 3 },
-  { menuKey: "admin-protocols", console: "ADMIN", label: "Protocols", path: "/protocols", icon: "DocumentTextIcon", sortOrder: 4 },
+  { menuKey: "admin-protocols", console: "ADMIN", label: "Protocols", path: "/protocols", icon: "DocumentTextIcon", sortOrder: 3 },
 ];
 
 // Mirrors cce-protocol-service's ProtocolDefinitionDto (see cce-admin-service docs/api-reference.md, Protocols).
@@ -501,7 +500,7 @@ export const handlers = [
           { status: 409 },
         );
       }
-    } else if (body.menuKeys.some((key) => ["admin-users", "admin-roles", "admin-menus"].includes(key))) {
+    } else if (body.menuKeys.some((key) => ["admin-users", "admin-roles"].includes(key))) {
       return HttpResponse.json(
         { error: { code: "ADMIN_MENU_SUPER_ADMIN_ONLY", message: "Those tabs can only be assigned to SUPER_ADMIN" } },
         { status: 409 },

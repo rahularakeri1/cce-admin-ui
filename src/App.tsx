@@ -14,7 +14,6 @@ import RolePermissionsTab from "./pages/RolePermissionsTab";
 import ProtocolsListPage from "./pages/ProtocolsListPage";
 import ProtocolDetailPage from "./pages/ProtocolDetailPage";
 import ProtocolUploadPage from "./pages/ProtocolUploadPage";
-import MenusCatalogPage from "./pages/MenusCatalogPage";
 
 // The sidebar is the fixed tab list in lib/adminTabs.ts, filtered by the menu keys in the signed-in person's login
 // token (hooks/useAdminMenus.ts) — no call to the admin service. See docs/architecture-overview.md §3.
@@ -55,13 +54,6 @@ function AdminRoutes({ tabs }: { tabs: AdminTab[] }) {
             <Route index element={<RoleMenusTab />} />
             <Route path="permissions" element={<RolePermissionsTab />} />
           </Route>
-        </>
-      )}
-      {has("admin-menus") && (
-        <>
-          <Route path="/menus" element={<MenusCatalogPage />} />
-          {/* The Menus screen is read-only now: an old bookmark to an entry's edit form lands on the list. */}
-          <Route path="/menus/*" element={<Navigate to="/menus" replace />} />
         </>
       )}
       {has("admin-protocols") && (

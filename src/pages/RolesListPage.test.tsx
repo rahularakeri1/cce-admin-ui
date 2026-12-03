@@ -19,6 +19,19 @@ function renderPage() {
   );
 }
 
+/** A custom (non-system) role next to the seeded SUPER_ADMIN. */
+function addCustomRole() {
+  mockDb.roles.push({
+    id: "r-2",
+    name: "FACILITY_ADMIN",
+    displayName: "Facility Administrator",
+    description: null,
+    isSystem: false,
+    createdAt: "",
+    updatedAt: "",
+  });
+}
+
 async function openForm() {
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "+ New Role" }));
@@ -33,6 +46,55 @@ describe("RolesListPage", () => {
     expect(within(row).getByRole("link", { name: "View Super Administrator" })).toBeInTheDocument();
     // Not merely disabled — absent.
     expect(within(row).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("shows the menus each role has, as chips, with the catalog's labels", async () => {
+    mockDb.roleMenus["r-1"] = mockDb.menus.map((m) => m.menuKey); // SUPER_ADMIN holds every page
+    addCustomRole();
+    mockDb.roleMenus["r-2"] = ["dashboard", "admin-protocols"];
+    renderPage();
+
+    const superAdmin = within(await screen.findByRole("list", { name: "Menus of SUPER_ADMIN" }));
+    expect(superAdmin.getAllByRole("listitem").map((li) => li.textContent)).toEqual(
+      mockDb.menus.map((m) => m.label),
+    );
+
+    const custom = within(await screen.findByRole("list", { name: "Menus of FACILITY_ADMIN" }));
+    expect(custom.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Dashboard", "Protocols"]);
+  });
+
+  it("tells Insights pages from admin console tabs", async () => {
+    addCustomRole();
+    mockDb.roleMenus["r-2"] = ["dashboard", "admin-protocols"];
+    renderPage();
+    const custom = within(await screen.findByRole("list", { name: "Menus of FACILITY_ADMIN" }));
+    expect(custom.getByText("Dashboard")).toHaveAttribute("title", "Insights page");
+    expect(custom.getByText("Protocols")).toHaveAttribute("title", "Admin console tab");
+  });
+
+  it("says so when a role has no menus", async () => {
+    addCustomRole();
+    mockDb.roleMenus["r-2"] = [];
+    renderPage();
+    expect(await screen.findByText("No menus")).toBeInTheDocument();
+  });
+
+  it("shows a dash for a role whose menus could not be loaded, and still lists the role", async () => {
+    addCustomRole();
+    server.use(
+      http.get("*/admin/v1/roles/r-2/menus", () =>
+        HttpResponse.json({ error: { code: "INTERNAL", message: "down" } }, { status: 500 }),
+      ),
+    );
+    renderPage();
+    const row = (await screen.findAllByRole("row")).find((r) => within(r).queryByRole("link", { name: /^Edit/ }))!;
+    expect(await within(row).findByTitle("Could not load this role's menus")).toHaveTextContent("—");
+  });
+
+  it("has no Menus screen link: the pages are fixed, so there is nothing to browse", async () => {
+    renderPage();
+    await screen.findByText("SUPER_ADMIN");
+    expect(screen.queryByRole("link", { name: /^Menus$/ })).not.toBeInTheDocument();
   });
 
   it("warns that the name is permanent before submitting", async () => {

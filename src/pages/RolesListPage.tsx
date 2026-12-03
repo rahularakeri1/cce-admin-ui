@@ -1,11 +1,14 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { LockClosedIcon } from "@heroicons/react/24/outline";
 import { ApiError } from "../api/client";
+import type { Menu } from "../api/menus";
 import type { Role } from "../api/roles";
 import { InlineForbidden } from "../components/InlineForbidden";
+import { useMenuCatalog } from "../hooks/useMenus";
+import { useRoleMenuKeys } from "../hooks/useRoleMenus";
 import { useCreateRole, useDeleteRole, useRoles } from "../hooks/useRoles";
 import { createRoleSchema, type CreateRoleForm } from "../schemas/role";
 
@@ -125,7 +128,45 @@ function CreateRoleFormPanel({ onDone }: { onDone: () => void }) {
   );
 }
 
-function RoleRow({ role }: { role: Role }) {
+/**
+ * The pages this role shows, one chip each (GET /roles/:id/menus; labels from the fixed catalog). It is the same query as
+ * the role's Menus tab, so opening a role afterwards is instant. Insights pages and admin console tabs are told apart by
+ * colour and a tooltip. The pages themselves are static (fixed in code), so there is no separate Menus screen: the menus
+ * are read here and changed on the role's Menus tab.
+ */
+function RoleMenus({ role, catalog }: { role: Role; catalog: Map<string, Menu> }) {
+  const { data: keys, isLoading, error } = useRoleMenuKeys(role.id);
+  if (isLoading) return <span className="text-xs text-gray-400">Loading…</span>;
+  if (error || !keys) {
+    return (
+      <span className="text-xs text-gray-400" title="Could not load this role's menus">
+        —
+      </span>
+    );
+  }
+  if (keys.length === 0) return <span className="text-xs text-gray-400">No menus</span>;
+  return (
+    <ul aria-label={`Menus of ${role.name}`} className="flex flex-wrap gap-1">
+      {keys.map((key) => {
+        const menu = catalog.get(key);
+        const isAdmin = menu?.console === "ADMIN";
+        return (
+          <li
+            key={key}
+            title={isAdmin ? "Admin console tab" : "Insights page"}
+            className={`rounded-full border px-2 py-0.5 text-xs ${
+              isAdmin ? "border-purple-200 bg-purple-50 text-purple-800" : "border-blue-200 bg-blue-50 text-blue-800"
+            }`}
+          >
+            {menu?.label ?? key}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function RoleRow({ role, catalog }: { role: Role; catalog: Map<string, Menu> }) {
   const del = useDeleteRole();
   const [confirming, setConfirming] = useState(false);
   const error = del.error instanceof ApiError ? del.error : null;
@@ -139,6 +180,9 @@ function RoleRow({ role }: { role: Role }) {
         </span>
       </td>
       <td className="px-4 py-3 text-sm text-gray-700">{role.displayName}</td>
+      <td className="px-4 py-3 text-sm">
+        <RoleMenus role={role} catalog={catalog} />
+      </td>
       <td className="px-4 py-3 text-sm">
         {/* System roles get NO delete affordance at all — not a disabled one (F-12). */}
         <div className="flex flex-wrap items-center gap-3">
@@ -187,6 +231,8 @@ function RoleRow({ role }: { role: Role }) {
 
 export default function RolesListPage() {
   const { data: roles, isLoading, error } = useRoles();
+  const menuCatalog = useMenuCatalog();
+  const catalog = useMemo(() => new Map((menuCatalog.data ?? []).map((m) => [m.menuKey, m])), [menuCatalog.data]);
   const [showForm, setShowForm] = useState(false);
 
   return (
@@ -221,12 +267,13 @@ export default function RolesListPage() {
               <tr>
                 <th className="px-4 py-2 font-medium">Name</th>
                 <th className="px-4 py-2 font-medium">Display name</th>
+                <th className="px-4 py-2 font-medium">Menus</th>
                 <th className="px-4 py-2 font-medium">Actions</th>
               </tr>
             </thead>
             <tbody>
               {roles.map((role) => (
-                <RoleRow key={role.id} role={role} />
+                <RoleRow key={role.id} role={role} catalog={catalog} />
               ))}
             </tbody>
           </table>

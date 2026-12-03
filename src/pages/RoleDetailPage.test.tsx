@@ -151,18 +151,18 @@ describe("RoleDetailPage — Menus tab, admin tab rules (Milestone 7)", () => {
     const admin = within(screen.getByRole("region", { name: "Admin console" }));
     expect(insights.getByLabelText(/Dashboard/)).toBeInTheDocument();
     expect(insights.queryByLabelText(/Users/)).not.toBeInTheDocument();
-    expect(admin.getAllByRole("checkbox")).toHaveLength(4);
+    expect(admin.getAllByRole("checkbox")).toHaveLength(3);
   });
 
-  it("greys out Users, Roles and Menus on a custom role, but leaves Protocols tickable", async () => {
+  it("greys out Users and Roles on a custom role, but leaves Protocols tickable", async () => {
     renderAt("/roles/r-2");
     await screen.findByLabelText(/Dashboard/);
 
-    for (const label of [/^Users/, /^Roles/, /^Menus/]) {
+    for (const label of [/^Users/, /^Roles/]) {
       expect(screen.getByLabelText(label)).toBeDisabled();
       expect(screen.getByLabelText(label)).not.toBeChecked();
     }
-    expect(screen.getAllByText("Super Admin only")).toHaveLength(3);
+    expect(screen.getAllByText("Super Admin only")).toHaveLength(2);
     expect(screen.getByLabelText(/Protocols/)).toBeEnabled();
   });
 
@@ -188,7 +188,7 @@ describe("RoleDetailPage — Menus tab, admin tab rules (Milestone 7)", () => {
       expect(box).toBeChecked();
       expect(box).toBeDisabled();
     }
-    // all four admin tabs plus every insights menu in the catalog say so
+    // all three admin tabs plus every insights menu in the catalog say so
     expect(screen.getAllByText("Always on for Super Admin")).toHaveLength(mockDb.menus.length);
     expect(screen.getByText("Super Admin sees every menu, so nothing here can be turned off.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Save$/ })).not.toBeInTheDocument();
