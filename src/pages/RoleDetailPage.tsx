@@ -4,7 +4,8 @@ import { LockClosedIcon } from "@heroicons/react/24/outline";
 import { ApiError } from "../api/client";
 import { InlineForbidden } from "../components/InlineForbidden";
 import { SUPER_ADMIN_ONLY_MENU_KEYS, type Menu } from "../api/menus";
-import { useMenuCatalog, useRoleMenuIds, useSaveRoleMenus } from "../hooks/useRoleMenus";
+import { useMenuCatalog } from "../hooks/useMenus";
+import { useRoleMenuKeys, useSaveRoleMenus } from "../hooks/useRoleMenus";
 import { useRole } from "../hooks/useRoles";
 
 const tabClass = ({ isActive }: { isActive: boolean }) =>
@@ -83,7 +84,7 @@ export function RoleMenusTab() {
   const { id = "" } = useParams();
   const { data: role } = useRole(id);
   const catalog = useMenuCatalog();
-  const saved = useRoleMenuIds(id);
+  const saved = useRoleMenuKeys(id);
   const save = useSaveRoleMenus(id);
   // null = no local edits yet; the checkboxes then mirror what the server last returned.
   const [draft, setDraft] = useState<Set<string> | null>(null);
@@ -101,18 +102,18 @@ export function RoleMenusTab() {
   const roleName = role?.name ?? "";
   const isSuperAdmin = roleName === "SUPER_ADMIN";
   // A locked tab is always sent ticked, whatever the last response said.
-  const locked = catalog.data.filter((m) => menuState(m, roleName) === "locked").map((m) => m.id);
+  const locked = catalog.data.filter((m) => menuState(m, roleName) === "locked").map((m) => m.menuKey);
   const effective = new Set([...selected, ...locked]);
 
-  function toggle(menuId: string) {
+  function toggle(menuKey: string) {
     const next = new Set(effective);
-    if (next.has(menuId)) next.delete(menuId);
-    else next.add(menuId);
+    if (next.has(menuKey)) next.delete(menuKey);
+    else next.add(menuKey);
     setDraft(next);
   }
 
   function onSave() {
-    // Always the COMPLETE set, never a partial diff.
+    // Always the COMPLETE set of menu keys, never a partial diff.
     save.mutate([...effective].sort(), { onSuccess: () => setDraft(null) });
   }
 
@@ -141,19 +142,18 @@ export function RoleMenusTab() {
                   const state = menuState(menu, roleName);
                   const disabled = save.isPending || state !== "editable";
                   return (
-                    <li key={menu.id}>
+                    <li key={menu.menuKey}>
                       <label
                         className={`flex items-center gap-3 text-sm ${state === "superAdminOnly" ? "text-gray-400" : "text-gray-800"}`}
                       >
                         <input
                           type="checkbox"
-                          checked={effective.has(menu.id)}
-                          onChange={() => toggle(menu.id)}
+                          checked={effective.has(menu.menuKey)}
+                          onChange={() => toggle(menu.menuKey)}
                           disabled={disabled}
                         />
                         <span>{menu.label}</span>
                         <span className="font-mono text-xs text-gray-400">{menu.path}</span>
-                        {!menu.isActive && <span className="text-xs text-amber-700">(inactive)</span>}
                         {state === "locked" && (
                           <span className="flex items-center gap-1 text-xs text-gray-500">
                             <LockClosedIcon className="h-4 w-4" aria-hidden="true" />
@@ -179,14 +179,21 @@ export function RoleMenusTab() {
       )}
 
       {!isSuperAdmin && (
-        <button
-          type="button"
-          onClick={onSave}
-          disabled={!changed || save.isPending}
-          className="mt-4 rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-        >
-          {save.isPending ? "Saving…" : "Save"}
-        </button>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={onSave}
+            disabled={!changed || save.isPending}
+            className="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+          >
+            {save.isPending ? "Saving…" : "Save"}
+          </button>
+          {/* Menus travel in the login token, so a change shows when that token is next renewed. */}
+          <p className="text-xs text-gray-500">
+            People see a change in their menus within about 5 minutes, when their sign-in is next renewed, or as soon
+            as they sign in again.
+          </p>
+        </div>
       )}
     </div>
   );

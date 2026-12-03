@@ -1,15 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
-import { getMyMenus } from "../api/me";
+import { useMemo, useSyncExternalStore } from "react";
+import { getMenuKeys, subscribeToken } from "../auth/keycloak";
+import { adminTabsFor, type AdminTab } from "../lib/adminTabs";
 
 /**
- * The tabs this console shows the signed-in user — from GET /me/menus?console=ADMIN, never a static list.
- * Re-checked whenever the browser tab regains focus, so a change another admin just made (a tab added or
- * taken away) shows without a manual reload; the service reads the user's roles from Keycloak on every call.
+ * The tabs this console shows the signed-in person: the fixed list in lib/adminTabs.ts, filtered by the menu keys in
+ * their login token. No call to the admin service. Re-renders when the token is renewed (every few minutes, and when the
+ * browser tab comes back into view), so a tab another admin added or took away shows then.
  */
-export function useAdminMenus() {
-  return useQuery({
-    queryKey: ["me", "menus", "ADMIN"],
-    queryFn: () => getMyMenus("ADMIN"),
-    refetchOnWindowFocus: true,
-  });
+export function useAdminMenus(): AdminTab[] {
+  const menuKeys = useSyncExternalStore(subscribeToken, getMenuKeys);
+  return useMemo(() => adminTabsFor(menuKeys), [menuKeys]);
 }

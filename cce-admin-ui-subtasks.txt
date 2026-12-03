@@ -363,7 +363,7 @@ ACCEPTANCE CRITERIA:
     path and a clean 201 with no warnings
 
 ================================================================================
-SUB-TASK U11: Menus Catalog  [DONE - Milestone 9; arranging by drag = U17]
+SUB-TASK U11: Menus Catalog  [DONE - Milestone 9; arranging by drag = U17; editing REMOVED by U20]
 ================================================================================
 
 DESCRIPTION:
@@ -521,7 +521,7 @@ SUB-TASK U16: Protocol Upload                                        (~3 hours) 
   ACCEPTANCE: a broken file never reaches the server; the sample
   emr-service-protocol.json uploads end to end.
 
-SUB-TASK U17: Arrange Menus (drag and drop)                          (~1.5 hours)
+SUB-TASK U17: Arrange Menus (drag and drop)                          (~1.5 hours)  [REMOVED by U20]
   Added during Milestone 9 (the user asked to arrange menus by dragging instead of typing sort
   numbers). Docs: docs/pages-and-wireframes.md (/menus). Needs backend A21.
   1. The catalog table: a drag handle per row (native HTML drag, within a group only) plus
@@ -548,7 +548,7 @@ SUB-TASK U18: Show Menu Icons in the Admin Console                   (~2 hours)
   table; none/unknown never break a link; the preview follows typing. cce-insights-ui is not
   changed and does not use the icon.
 
-SUB-TASK U19: Icon Picker                                            (~1.5 hours)
+SUB-TASK U19: Icon Picker                                            (~1.5 hours)  [REMOVED by U20]
   Added during Milestone 9: with only a text box, a user who doesn't already know the Heroicons
   names can't choose an icon. Docs: docs/pages-and-wireframes.md (/menus form).
   1. components/IconPicker.tsx: a "Browse icons" button opens a panel with a search box and a grid of
@@ -560,5 +560,26 @@ SUB-TASK U19: Icon Picker                                            (~1.5 hours
   shown as the current value. No API or database change.
 
   ADDENDUM TOTAL: ~10 hours (+ U17 ~1.5h, U18 ~2h, U19 ~1.5h added in Milestone 9)
+
+SUB-TASK U20: Menus From the Login Token                             (~4 hours)  [DONE - improve/keycloak-menus phase 4]
+  Design: cce-admin-service/docs/design-keycloak-menus.md (phase 4). Needs the backend's phase 3 (menu roles in
+  Keycloak; GET /menus read-only; /roles/:id/menus in menu keys). Docs: docs/architecture-overview.md §3,
+  docs/pages-and-wireframes.md (/roles/:id, /menus, role-aware sidebar). Branch improve/keycloak-menus-04-consoles-read-token.
+  1. auth/keycloak.ts: menu keys = the token's resource_access[VITE_MENU_ROLES_CLIENT, default cce-admin-ui].roles
+     starting with "menu-", prefix stripped; subscribeToken (onAuthSuccess / onAuthRefreshSuccess) so React redraws
+     on a new token; renew on tab focus (updateToken(-1), at most every 30 s, login() on failure); the 60 s check stays.
+  2. lib/adminTabs.ts: the fixed tab list (Users, Roles, Menus, Protocols — label, path, icon, order in code);
+     hooks/useAdminMenus.ts filters it by the token's keys. Sidebar and route guard unchanged in behaviour (no tabs ->
+     "no access"; a tab not held -> first allowed tab). GET /me/menus is no longer called (api/me.ts keeps GET /me).
+  3. Role Detail -> Menus tab in menu keys (GET /menus list, ticks from menuKeys, PUT { menuKeys }); the SUPER_ADMIN /
+     Super-Admin-only rules and error handling unchanged; a note by Save that a change shows within about 5 minutes
+     or at the next sign-in.
+  4. Menus screen read-only (grouped by console, in order, icon/label/key/path, one-line explanation); edit form,
+     /menus/:id route (now a redirect to /menus), drag-and-drop/arrows, update/reorder API calls and hooks, the icon
+     picker and the menu form schema removed.
+  5. VITE_MENU_ROLES_CLIENT in .env.example and the env typings; MSW handlers in the new shapes (no /me/menus).
+  ACCEPTANCE: the sidebar follows the token (fixed order, unknown keys and other clients ignored) and redraws on a
+  renewal; no GET /me/menus call; the role Menus tab saves { menuKeys }; the Menus screen has nothing to edit;
+  tests, lint and tsc -b pass.
 
 ================================================================================

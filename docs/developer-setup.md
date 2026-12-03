@@ -37,6 +37,7 @@ Folder layout (PRD §6): `pages/ components/ hooks/ api/ auth/ schemas/ context/
 | `VITE_KEYCLOAK_URL` | `${origin}/auth` | `http://localhost:8081` locally against the shared infra |
 | `VITE_KEYCLOAK_REALM` | required | `cce` locally — same realm `cce-insights-ui` uses |
 | `VITE_KEYCLOAK_CLIENT_ID` | `cce-admin-ui` | Needs its own Keycloak client (public, PKCE) — not yet in `k8s/seeds/cce-realm.json`, create manually in the admin console until it is |
+| `VITE_MENU_ROLES_CLIENT` | `cce-admin-ui` | The client whose roles name this console's tabs (`menu-admin-users`, …); the sidebar reads them from the token's `resource_access.<client>.roles`. Set it only when signing in through another client (e.g. the test copy `cce-admin-ui-menus`) while the menu roles stay on `cce-admin-ui` |
 | `VITE_API_BASE_URL` | `""` | Empty locally (Vite proxy handles `/admin/v1/*` → `localhost:8085`) |
 
 ```ts
@@ -56,7 +57,7 @@ server: {
 3. MSW handlers mirroring
    [cce-admin-service/docs/api-reference.md](../../cce-admin-service/docs/api-reference.md), including
    a toggleable `KEYCLOAK_SYNC_FAILED` response.
-4. App shell: sidebar from `GET /me/menus?console=ADMIN` + header from `GET /me` (Milestone 7; a role sees only the tabs it carries). Milestone 8: the Protocols tab calls `cce-protocol-service` through the gateway — the dev server forwards `/v1/protocol` to the local gateway (`:8090`), which routes it to the protocol service on `:8091`.
+4. App shell: sidebar from the menu keys in the login token (`menu-<key>` roles on `cce-admin-ui`; a role sees only the tabs it carries — see [architecture-overview.md §3](architecture-overview.md#3-application-architecture)) + header from `GET /me`. Milestone 8: the Protocols tab calls `cce-protocol-service` through the gateway — the dev server forwards `/v1/protocol` to the local gateway (`:8090`), which routes it to the protocol service on `:8091`.
 5. Screens in PRD milestone order: Roles (F2) → Permissions tab (F3) → Users (F4) → Menus (F5) — see
    [cce-admin-ui-subtasks.txt] for the exact dependency-ordered breakdown.
 
@@ -67,7 +68,10 @@ server: {
 ## 5. Running against the real backend
 
 Once `cce-admin-service` is up locally (its own developer-setup.md), point this app at it directly
-via the Vite proxy above — no MSW. Run the PRD's scenarios S1–S6 end to end before considering a
+via the Vite proxy above — no MSW. The sidebar needs the menu roles in Keycloak: the admin service creates the
+`menu-admin-*` roles on `cce-admin-ui` and puts them inside the console roles (improve/keycloak-menus phase 3). A tab
+change made on a role's Menus tab shows at the next token renewal; switching away from the browser tab and back renews
+it at once. Run the PRD's scenarios S1–S6 end to end before considering a
 milestone done (same E2E gate as the backend).
 
 ### Running the Protocols page locally (Milestone 8)

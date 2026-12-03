@@ -40,7 +40,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 ```
 
 One module per resource (`api/users.ts`, `api/roles.ts`, `api/menus.ts`), each a thin set of typed
-functions calling `request()` — no fetch calls outside `api/` (F-02).
+functions calling `request()` — no fetch calls outside `api/` (F-02). `api/menus.ts` only reads the fixed list of
+pages (`GET /menus`); a role's pages are `api/roles.ts`' `getRoleMenuKeys` / `replaceRoleMenus` (menu keys,
+`{ "menuKeys": [...] }`). Nothing here calls `GET /me/menus`: the sidebar reads the login token
+([architecture-overview.md §3](architecture-overview.md#3-application-architecture)).
 
 Pagination responses keep the `pagination` block alongside `data`; list-endpoint functions return
 `{ items: T[]; pagination: PaginationMeta }` rather than unwrapping it away, since list hooks need
@@ -86,8 +89,8 @@ on success only.
 ## 3. Error Handling by `error.code`
 
 Each form/screen switches on `ApiError.code`, not just `status`, since several codes share an HTTP
-status (`409` covers `DUPLICATE_ROLE_NAME`, `DUPLICATE_MENU_KEY`, `EMAIL_IN_USE`, `ROLE_IN_USE`,
-`SYSTEM_ROLE_IMMUTABLE` — see
+status (`409` covers `DUPLICATE_ROLE_NAME`, `EMAIL_IN_USE`, `ROLE_IN_USE`, `SYSTEM_ROLE_IMMUTABLE` and the menu
+rules `ADMIN_MENU_REQUIRED` / `SUPER_ADMIN_MENU_REQUIRED` / `ADMIN_MENU_SUPER_ADMIN_ONLY` — see
 [api-reference.md § Error codes](../../cce-admin-service/docs/api-reference.md#error-codes)):
 
 ```typescript
@@ -118,6 +121,10 @@ MSW handlers in `src/mocks/handlers.ts` mirror the examples in
 [api-reference.md](../../cce-admin-service/docs/api-reference.md) exactly, including error-code
 bodies — in particular a handler that returns `502 KEYCLOAK_SYNC_FAILED` on demand (toggleable per
 test) so the sync-failure UI path is exercised without a real Keycloak/gateway dependency.
+
+The signed-in person's tabs are not an API call, so they are not in the handlers: tests set the token
+(`test-utils/token.ts` — `setTokenMenuKeys`, and `renewTokenWith` for a renewal). There is deliberately no
+`GET /me/menus` handler, so a stray call fails the request.
 
 ## 6. CORS
 

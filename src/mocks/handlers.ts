@@ -32,28 +32,25 @@ export interface MockUser {
   createdAt: string;
 }
 
-export const ADMIN_MENU_KEYS = ["admin-users", "admin-roles", "admin-menus", "admin-protocols"];
-
+// One entry of GET /menus: the fixed list of pages (cce-admin-service MenuCatalog) — no id, no on/off switch.
 export interface MockMenu {
-  id: string;
   menuKey: string;
+  console: string;
   label: string;
   path: string;
   icon: string | null;
-  console: string;
   sortOrder: number;
-  isActive: boolean;
 }
 
-// Insights menus first, then the four admin console tabs — the order GET /menus answers in.
+// Three of the Insights pages, then the four admin console tabs — the order GET /menus answers in.
 const seedMenus = (): MockMenu[] => [
-  { id: "m-1", menuKey: "dashboard", label: "Dashboard", path: "/", icon: "ChartBarIcon", console: "INSIGHTS", sortOrder: 1, isActive: true },
-  { id: "m-2", menuKey: "facilities", label: "Facilities", path: "/facilities", icon: "BuildingOffice2Icon", console: "INSIGHTS", sortOrder: 2, isActive: true },
-  { id: "m-3", menuKey: "compliance", label: "Compliance", path: "/compliance", icon: "ClipboardDocumentCheckIcon", console: "INSIGHTS", sortOrder: 3, isActive: true },
-  { id: "m-a1", menuKey: "admin-users", label: "Users", path: "/users", icon: "UsersIcon", console: "ADMIN", sortOrder: 1, isActive: true },
-  { id: "m-a2", menuKey: "admin-roles", label: "Roles", path: "/roles", icon: "ShieldCheckIcon", console: "ADMIN", sortOrder: 2, isActive: true },
-  { id: "m-a3", menuKey: "admin-menus", label: "Menus", path: "/menus", icon: "Bars3Icon", console: "ADMIN", sortOrder: 3, isActive: true },
-  { id: "m-a4", menuKey: "admin-protocols", label: "Protocols", path: "/protocols", icon: "DocumentTextIcon", console: "ADMIN", sortOrder: 4, isActive: true },
+  { menuKey: "dashboard", console: "INSIGHTS", label: "Dashboard", path: "/", icon: "ChartBarIcon", sortOrder: 1 },
+  { menuKey: "facilities", console: "INSIGHTS", label: "Facilities", path: "/facilities", icon: "BuildingOffice2Icon", sortOrder: 2 },
+  { menuKey: "compliance", console: "INSIGHTS", label: "Compliance", path: "/compliance", icon: "ClipboardDocumentCheckIcon", sortOrder: 3 },
+  { menuKey: "admin-users", console: "ADMIN", label: "Users", path: "/users", icon: "UsersIcon", sortOrder: 1 },
+  { menuKey: "admin-roles", console: "ADMIN", label: "Roles", path: "/roles", icon: "ShieldCheckIcon", sortOrder: 2 },
+  { menuKey: "admin-menus", console: "ADMIN", label: "Menus", path: "/menus", icon: "Bars3Icon", sortOrder: 3 },
+  { menuKey: "admin-protocols", console: "ADMIN", label: "Protocols", path: "/protocols", icon: "DocumentTextIcon", sortOrder: 4 },
 ];
 
 // Mirrors cce-protocol-service's ProtocolDefinitionDto (see cce-admin-service docs/api-reference.md, Protocols).
@@ -97,17 +94,14 @@ const seedRoles = () => [
 
 // Stateful in-memory stand-in for the backend's roles/menus, so create -> list -> delete flows can be
 // tested. test-setup.ts calls resetMockDb() after every test. Request bodies are recorded so tests
-// can assert exactly what the UI sent (e.g. the COMPLETE menuIds set).
+// can assert exactly what the UI sent (e.g. the COMPLETE menuKeys set). The signed-in person's own tabs are not
+// here: they come from the login token (test-utils/token.ts).
 export const mockDb = {
   menus: seedMenus(),
   roles: seedRoles(),
+  // role id -> the menu keys it holds (in Keycloak, as menu roles inside the role)
   roleMenus: {} as Record<string, string[]>,
-  // The admin tabs (menu keys) the signed-in user's roles carry; the default mock user is a SUPER_ADMIN.
-  myAdminMenuKeys: [...ADMIN_MENU_KEYS],
-  meMenusCalls: [] as string[],
   menuLoadFailNext: null as { status: number; code: string; message: string } | null,
-  reorderCalls: [] as { console: string; menuIds: string[] }[],
-  lastMenuBody: null as Record<string, unknown> | null,
   users: [] as MockUser[],
   unsyncedRoleIds: new Set<string>(),
   // The next call to any /users/:id action answers with this error, once — lets a test stage 409s/502s.
@@ -125,7 +119,7 @@ export const mockDb = {
   lastPermissionsPut: null as { roleId: string; body: { permissions: MockPermission[] } } | null,
   resyncCalls: 0,
   rolesInUse: new Set<string>(),
-  lastMenusPut: null as { roleId: string; body: { menuIds: string[] } } | null,
+  lastMenusPut: null as { roleId: string; body: { menuKeys: string[] } } | null,
   nextRoleId: 2,
   protocols: seedProtocols(),
   nextProtocolId: 3,
@@ -140,11 +134,7 @@ export function resetMockDb() {
   mockDb.menus = seedMenus();
   mockDb.roles = seedRoles();
   mockDb.roleMenus = {};
-  mockDb.myAdminMenuKeys = [...ADMIN_MENU_KEYS];
-  mockDb.meMenusCalls = [];
   mockDb.menuLoadFailNext = null;
-  mockDb.reorderCalls = [];
-  mockDb.lastMenuBody = null;
   mockDb.users = [];
   mockDb.unsyncedRoleIds = new Set();
   mockDb.failNext = null;
@@ -179,11 +169,9 @@ function takeFailure() {
   return fail ? HttpResponse.json({ error: { code: fail.code, message: fail.message } }, { status: fail.status }) : null;
 }
 
-/** What the real service returns: insights first, then the admin tabs, each by position then label. */
+/** What the real service returns: insights first, then the admin tabs, each in sidebar order. */
 const sortedMenus = (): MockMenu[] =>
-  [...mockDb.menus].sort(
-    (a, b) => b.console.localeCompare(a.console) || a.sortOrder - b.sortOrder || a.label.localeCompare(b.label),
-  );
+  [...mockDb.menus].sort((a, b) => b.console.localeCompare(a.console) || a.sortOrder - b.sortOrder);
 
 /** A staged protocol-call failure, consumed once (see mockDb.protocolFailNext). */
 function takeProtocolFailure() {
@@ -267,18 +255,7 @@ export const handlers = [
     }),
   ),
 
-  // Mirrors GET /me/menus?console= (default INSIGHTS); the admin tabs are whatever mockDb.myAdminMenuKeys says.
-  http.get(`${BASE}/me/menus`, ({ request }) => {
-    const console = new URL(request.url).searchParams.get("console") ?? "INSIGHTS";
-    mockDb.meMenusCalls.push(console);
-    const failure = takeFailure();
-    if (failure) return failure;
-    const menus = sortedMenus()
-      .filter((m) => m.console === console)
-      .filter((m) => console !== "ADMIN" || mockDb.myAdminMenuKeys.includes(m.menuKey))
-      .map(({ id, label, path, icon }) => ({ id, label, path, icon }));
-    return HttpResponse.json({ data: menus });
-  }),
+  // No GET /me/menus: this console draws its tabs from the login token. Any call to it fails the request (unhandled).
 
   // Mirrors GET /users: filters + server-side paging, newest first.
   http.get(`${BASE}/users`, ({ request }) => {
@@ -495,31 +472,46 @@ export const handlers = [
     return new HttpResponse(null, { status: 204 });
   }),
 
+  // Mirrors GET / PUT /roles/:id/menus: menu keys, full replacement, answered in catalog order.
   http.get(`${BASE}/roles/:id/menus`, ({ params }) =>
-    HttpResponse.json({ data: { menuIds: mockDb.roleMenus[params.id as string] ?? [] } }),
+    HttpResponse.json({ data: { menuKeys: mockDb.roleMenus[params.id as string] ?? [] } }),
   ),
   http.put(`${BASE}/roles/:id/menus`, async ({ params, request }) => {
-    const body = (await request.json()) as { menuIds: string[] };
+    const body = (await request.json()) as { menuKeys: string[] };
     mockDb.lastMenusPut = { roleId: params.id as string, body };
-    // The server's two tab rules (cce-admin-service RoleService.enforceAdminTabRules).
+    const failure = takeFailure();
+    if (failure) return failure;
+    const unknown = body.menuKeys.filter((key) => !mockDb.menus.some((m) => m.menuKey === key));
+    if (unknown.length > 0) {
+      return HttpResponse.json({ error: { code: "MENU_NOT_FOUND", message: `No menu with key ${unknown[0]}` } }, { status: 404 });
+    }
+    // The server's menu rules (cce-admin-service RoleService), checked in the same order.
     const role = mockDb.roles.find((r) => r.id === params.id);
-    const wanted = mockDb.menus.filter((m) => body.menuIds.includes(m.id));
     if (role?.name === "SUPER_ADMIN") {
-      const missing = mockDb.menus.filter((m) => m.console === "ADMIN" && !body.menuIds.includes(m.id));
-      if (missing.length > 0) {
+      const missingTab = mockDb.menus.some((m) => m.console === "ADMIN" && !body.menuKeys.includes(m.menuKey));
+      if (missingTab) {
         return HttpResponse.json(
           { error: { code: "ADMIN_MENU_REQUIRED", message: "SUPER_ADMIN must keep every admin console tab" } },
           { status: 409 },
         );
       }
-    } else if (wanted.some((m) => ["admin-users", "admin-roles", "admin-menus"].includes(m.menuKey))) {
+      if (mockDb.menus.some((m) => !body.menuKeys.includes(m.menuKey))) {
+        return HttpResponse.json(
+          { error: { code: "SUPER_ADMIN_MENU_REQUIRED", message: "SUPER_ADMIN must keep every menu" } },
+          { status: 409 },
+        );
+      }
+    } else if (body.menuKeys.some((key) => ["admin-users", "admin-roles", "admin-menus"].includes(key))) {
       return HttpResponse.json(
         { error: { code: "ADMIN_MENU_SUPER_ADMIN_ONLY", message: "Those tabs can only be assigned to SUPER_ADMIN" } },
         { status: 409 },
       );
     }
-    mockDb.roleMenus[params.id as string] = [...body.menuIds];
-    return HttpResponse.json({ data: { menuIds: body.menuIds } });
+    const saved = sortedMenus()
+      .map((m) => m.menuKey)
+      .filter((key) => body.menuKeys.includes(key));
+    mockDb.roleMenus[params.id as string] = saved;
+    return HttpResponse.json({ data: { menuKeys: saved } });
   }),
 
   http.get(`${BASE}/roles/:id/permissions`, ({ params }) =>
@@ -567,59 +559,13 @@ export const handlers = [
     });
   }),
 
+  // GET is all there is: the list is fixed in the service's code, so PUT /menus/:id and PUT /menus/order are gone (405).
   http.get(`${BASE}/menus`, () => {
     // Its own one-shot switch, so a failure staged for another endpoint can't be consumed by the catalog read.
     const fail = mockDb.menuLoadFailNext;
     mockDb.menuLoadFailNext = null;
     if (fail) return HttpResponse.json({ error: { code: fail.code, message: fail.message } }, { status: fail.status });
     return HttpResponse.json({ data: sortedMenus() });
-  }),
-
-  // Mirrors cce-admin-service MenuService: the catalog is edit-only (no POST, no DELETE); an entry's key is
-  // permanent and the admin console's own tabs can't be deactivated or moved. PUT sets mockDb.lastMenuBody.
-  // Mirrors PUT /menus/order: the COMPLETE ordered list of one console, renumbered 1..n; anything else is stale.
-  // Registered before /menus/:id so "order" is never taken for an id.
-  http.put(`${BASE}/menus/order`, async ({ request }) => {
-    const body = (await request.json()) as { console: string; menuIds: string[] };
-    mockDb.reorderCalls.push(body);
-    const failure = takeFailure();
-    if (failure) return failure;
-    const group = mockDb.menus.filter((m) => m.console === body.console);
-    const sameSet = group.length === body.menuIds.length && group.every((m) => body.menuIds.includes(m.id));
-    if (!sameSet) {
-      return HttpResponse.json(
-        { error: { code: "MENU_ORDER_OUTDATED", message: `The ${body.console} menu list changed since you loaded it` } },
-        { status: 409 },
-      );
-    }
-    body.menuIds.forEach((id, i) => {
-      const menu = mockDb.menus.find((m) => m.id === id);
-      if (menu) menu.sortOrder = i + 1;
-    });
-    return HttpResponse.json({ data: sortedMenus() });
-  }),
-  http.put(`${BASE}/menus/:id`, async ({ params, request }) => {
-    const body = (await request.json()) as { menuKey: string; label: string; path: string; icon?: string; sortOrder?: number; isActive?: boolean };
-    mockDb.lastMenuBody = body;
-    const failure = takeFailure();
-    if (failure) return failure;
-    const menu = mockDb.menus.find((m) => m.id === params.id);
-    if (!menu) return HttpResponse.json({ error: { code: "MENU_NOT_FOUND", message: "No menu" } }, { status: 404 });
-    if (menu.menuKey !== body.menuKey) {
-      return HttpResponse.json({ error: { code: "MENU_KEY_IMMUTABLE", message: "A menu's key can't be changed" } }, { status: 409 });
-    }
-    if (menu.console === "ADMIN" && (menu.path !== body.path || body.isActive === false)) {
-      return HttpResponse.json(
-        { error: { code: "ADMIN_MENU_PROTECTED", message: `The admin console's own tab "${menu.label}" is protected` } },
-        { status: 409 },
-      );
-    }
-    menu.label = body.label;
-    menu.path = body.path;
-    menu.icon = body.icon ?? null;
-    if (body.sortOrder !== undefined) menu.sortOrder = body.sortOrder;
-    if (body.isActive !== undefined) menu.isActive = body.isActive;
-    return HttpResponse.json({ data: menu });
   }),
 
   http.get(`${BASE}/health`, () => HttpResponse.json({ status: "UP" })),
