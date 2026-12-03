@@ -67,11 +67,10 @@ main.tsx (initAuth() runs and resolves BEFORE render — F-01)
     ├── /users           → UsersListPage        (F-10)
     ├── /users/new       → UserFormPage (create) (F-11)
     ├── /users/:id       → UserFormPage (edit)    (F-11)
-    ├── /roles           → RolesListPage          (F-12)
+    ├── /roles           → RolesListPage          (F-12: lists each role's menus as chips)
     ├── /roles/:id       → RoleDetailPage
     │   ├── Menus tab       (F-13)
     │   └── Permissions tab (F-14)
-    ├── /menus           → MenusCatalogPage      (F-15: a read-only list of the pages since improve/keycloak-menus phase 4)
     ├── /protocols       → ProtocolsListPage      (Milestone 8)
     ├── /protocols/new   → ProtocolUploadPage     (Milestone 8)
     └── /protocols/:id   → ProtocolDetailPage     (Milestone 8: view, retire)
@@ -82,14 +81,15 @@ main.tsx (initAuth() runs and resolves BEFORE render — F-01)
 > **History.** F-03 had a static Users / Roles / Menus sidebar. Milestone 7 replaced it with one built from
 > `GET /me/menus?console=ADMIN`, so a role that carries only the Protocols tab sees only that tab. Phase 4 of
 > improve/keycloak-menus keeps that behaviour but reads the tabs **from the login token** instead of asking the admin
-> service. See [cce-admin-service design-keycloak-menus.md](../../cce-admin-service/docs/design-keycloak-menus.md).
+> service. The separate **Menus** tab (a read-only list of the fixed pages) was then removed: the pages are static data, so
+> each role's menus are shown on the **Roles** list instead and edited on the role's Menus tab. See [cce-admin-service design-keycloak-menus.md](../../cce-admin-service/docs/design-keycloak-menus.md).
 
 **Who decides what.** Keycloak decides *which* tabs a person may see; this console's code decides how they look. Each tab
 is a Keycloak client role `menu-<key>` on the client `cce-admin-ui`, and a console role (e.g. `SUPER_ADMIN`) *contains*
 the menu roles of its tabs (a composite role). Keycloak then puts them in the access token by itself:
 
 ```json
-"resource_access": { "cce-admin-ui": { "roles": ["menu-admin-users", "menu-admin-roles", "menu-admin-menus", "menu-admin-protocols"] } }
+"resource_access": { "cce-admin-ui": { "roles": ["menu-admin-users", "menu-admin-roles", "menu-admin-protocols"] } }
 ```
 
 **The fixed tab list** (`lib/adminTabs.ts`). Labels, icons and order live in code; changing them is a release:
@@ -98,8 +98,7 @@ the menu roles of its tabs (a composite role). Keycloak then puts them in the ac
 |---|---|---|---|---|
 | `admin-users` | Users | `/users` | `UsersIcon` | 1 |
 | `admin-roles` | Roles | `/roles` | `ShieldCheckIcon` | 2 |
-| `admin-menus` | Menus | `/menus` | `Bars3Icon` | 3 |
-| `admin-protocols` | Protocols | `/protocols` | `DocumentTextIcon` | 4 |
+| `admin-protocols` | Protocols | `/protocols` | `DocumentTextIcon` | 3 |
 
 **Reading the token** (`auth/keycloak.ts`). The menu keys are the roles under
 `tokenParsed.resource_access[<menu-roles client>].roles` that start with `menu-`, with the prefix taken off. Roles of
@@ -241,13 +240,12 @@ so their caches should invalidate independently too.
   <Route path="/users/:id" element={<UserFormPage mode="edit" />} />
   <Route path="/roles" element={<RolesListPage />} />
   <Route path="/roles/:id" element={<RoleDetailPage />} />
-  <Route path="/menus" element={<MenusCatalogPage />} />
 </Routes>
 ```
 
-Sidebar: built from the menu keys in the login token — **Users**, **Roles**, **Menus**, **Protocols** for a
-`SUPER_ADMIN`, only the tabs a role carries for anyone else (see §3). `/menus/*` (an old bookmark to the removed edit
-form) redirects to `/menus`. What a user can actually *do* on a screen they reach is still governed by
+Sidebar: built from the menu keys in the login token — **Users**, **Roles**, **Protocols** for a
+`SUPER_ADMIN`, only the tabs a role carries for anyone else (see §3). There is no `/menus` route: an old bookmark to the
+removed Menus screen lands on the first allowed tab. What a user can actually *do* on a screen they reach is still governed by
 `api_permissions`, surfaced as inline `403`s.
 
 ## 8. Deployment

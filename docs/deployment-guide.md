@@ -63,8 +63,9 @@ not internet-facing
   seed file (`k8s/seeds/cce-realm.json` only has `gateway-service` and
   `openhim-emitter-adaptor`); add it there as part of this service's rollout rather than creating it
   by hand per environment.
-- The menu roles exist on that client (`menu-admin-users`, `menu-admin-roles`, `menu-admin-menus`,
-  `menu-admin-protocols`) and the console roles contain them — cce-admin-service creates them and copies the existing
+- The menu roles exist on that client (`menu-admin-users`, `menu-admin-roles`,
+  `menu-admin-protocols`; an older `menu-admin-menus` role may still exist from before the Menus tab was removed — the console ignores it
+  and it can be deleted by hand in Keycloak) and the console roles contain them — cce-admin-service creates them and copies the existing
   role → menu settings at startup (improve/keycloak-menus phase 3). Keycloak puts them in the access token through the User
   Client Role mapper of the realm's `roles` client scope, so the client needs that scope and full scope allowed (as
   locally); the sidebar shows nothing without them. Keep the realm's access token

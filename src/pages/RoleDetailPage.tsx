@@ -65,7 +65,7 @@ type MenuState = "editable" | "locked" | "superAdminOnly";
 
 /**
  * What the server would do with this checkbox (PUT /roles/:id/menus): SUPER_ADMIN must keep every menu
- * (locked, ticked); the Users, Roles and Menus tabs belong to SUPER_ADMIN alone (greyed out on any
+ * (locked, ticked); the Users and Roles tabs belong to SUPER_ADMIN alone (greyed out on any
  * other role); everything else — insights menus and the Protocols tab — is open to every role.
  */
 function menuState(menu: Menu, roleName: string): MenuState {
@@ -120,7 +120,7 @@ export function RoleMenusTab() {
   return (
     <div>
       <p className="mb-3 text-sm text-gray-600">
-        The tabs this role shows in each console. Saving replaces the whole set. Users, Roles and Menus are
+        The tabs this role shows in each console. Saving replaces the whole set. Users and Roles are
         Super Admin only, so they can't be given to another role.
       </p>
       {isSuperAdmin && (

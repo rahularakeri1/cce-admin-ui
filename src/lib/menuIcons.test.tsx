@@ -11,10 +11,9 @@ const IN_USE = [
   "ExclamationTriangleIcon",
   "SignalIcon",
   "CogIcon",
-  // …and the four admin console tabs
+  // …and the three admin console tabs
   "UsersIcon",
   "ShieldCheckIcon",
-  "Bars3Icon",
   "DocumentTextIcon",
 ];
 

@@ -71,8 +71,8 @@ type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
 
 /**
  * The Heroicons (outline) the Menus screen can draw, by the icon name GET /menus gives for each page. A CURATED set rather
- * than all 300+: importing them all would make the bundle noticeably bigger. It holds the ten icons the pages use today
- * (the Insights pages and the four admin tabs, which match cce-insights-ui's own sidebar) plus common ones, so a page
+ * than all 300+: importing them all would make the bundle noticeably bigger. It holds the nine icons the pages use today
+ * (the Insights pages and the three admin tabs, which match cce-insights-ui's own sidebar) plus common ones, so a page
  * added in a later release most likely draws too. This console's own sidebar does not use it: its icons are fixed in
  * lib/adminTabs.ts.
  */

@@ -113,9 +113,9 @@ needs an actual design pass rather than guessing at layout.
 
 ```
 ┌─ Roles ────────────────────────────────────── [+ New Role] ─────────┐
-│ Name              Display Name            System?                   │
-│ 🔒 SUPER_ADMIN     Super Administrator      🔒 locked      [View]   │
-│    FACILITY_ADMIN  Facility Administrator                  [Edit]   │
+│ Name              Display Name            Menus                     │
+│ 🔒 SUPER_ADMIN     Super Administrator      Dashboard … Users  [View]  │
+│    FACILITY_ADMIN  Facility Administrator   Dashboard Facilities [Edit] │
 ├─ + New Role (inline form) ───────────────────────────────────────────┤
 │ Name *  [UPPER_SNAKE_CASE___]  ⚠ "Name is permanent — cannot be      │
 │                                   renamed after creation"            │
@@ -124,6 +124,10 @@ needs an actual design pass rather than guessing at layout.
 └───────────────────────────────────────────────────────────────────┘
 ```
 
+- The **Menus** column shows the pages each role holds as chips (labels from `GET /menus`, one `GET /roles/:id/menus` per row, the
+  same query as the role's Menus tab). Insights pages and admin console tabs differ by colour and tooltip; a role with none says
+  "No menus", and a row whose menus could not be loaded shows a dash. The pages are fixed in code, so there is no separate
+  Menus screen: menus are read here and changed on the role's Menus tab.
 - Each non-system row has an **Edit** link (to the role's page: Menus and Permissions tabs) and a **Delete** button; Delete asks for an explicit
   "Delete NAME? [Confirm delete] [Cancel]" in the row (no optimistic removal — the row disappears on
   the next real refetch). `409 ROLE_IN_USE` shows inline in that row ("users still hold this role").
@@ -189,37 +193,16 @@ needs an actual design pass rather than guessing at layout.
 - The failed state is the shared `SyncFailedNotice` (architecture-overview.md §4) with a manual **Re-sync**
   button (`POST /roles/:id/sync`) — the same component the create-user flow reuses (F-05).
 
-## `/menus` — Menus (F-15; read-only since improve/keycloak-menus phase 4)
+## Menus have no screen of their own (F-15, removed)
 
-A **read-only list of the pages** each console can show. The list — keys, labels, paths, icons and order — is fixed in the
-consoles' code and changes only with a release; which role sees which page is set on each role's **Menus tab** (under
-Roles). Only `SUPER_ADMIN` has this tab, and the service refuses the call to anyone else.
+F-15 was a read-only **Menus** tab listing the pages each console can show. It was removed: the list (keys, labels, paths,
+icons and order) is fixed in the consoles' code and changes only with a release, so a screen for it added nothing. What an
+admin needs is *which role has which pages*, and that is on the **Roles** list (the Menus column, above) and, to change it, on
+the role's **Menus tab**. `GET /menus` still exists: the role's Menus tab and the Roles list read the labels from it. An old
+`/menus` bookmark lands on the user's first allowed tab.
 
-```
-┌─ Menus ─────────────────────────────────────────────────────────────────┐
-│ The pages each console can show. This list is fixed in the consoles'    │
-│ code; which role sees which page is set on each role's Menus tab,       │
-│ under Roles.                                                            │
-│  #   Label              Key               Path                          │
-│ INSIGHTS                                                                │
-│  1   ▢ Dashboard        dashboard         /                             │
-│  2   ▢ Facilities       facilities        /facilities                   │
-│ ADMIN CONSOLE                                                           │
-│  1   ▢ Users            admin-users       /users                        │
-│  4   ▢ Protocols        admin-protocols   /protocols                    │
-└─────────────────────────────────────────────────────────────────────────┘
-```
-
-- **Table** from `GET /menus`, grouped *Insights* then *Admin console*, each in its sidebar order: position, **icon and
-  label**, key, path. The icon is drawn from the Heroicons name the service gives; a page with none shows a blank, and a
-  name this console can't draw shows an amber **?** with the name in its tooltip.
-- **Nothing to change here.** No edit form, no arranging, no on/off switch, no add or delete: a page has to exist in a
-  console's code, so its label, icon and position change with a release. To hide a page from people, untick it on their
-  roles' Menus tabs. An old bookmark to an entry's edit form (`/menus/…`) lands on this list.
-- **The key** is the page's permanent name. In Keycloak the page is the client role `menu-<key>` (on `cce-insights-ui`
-  for Insights pages, on `cce-admin-ui` for the admin tabs).
-- Flat table, simplified from the PRD's NAV/DETAIL tree — see
-  [cce-admin-service data dictionary §1.3](../../cce-admin-service/docs/data-dictionary.md#13-menus--console-screen-catalog).
+The page keys and their Keycloak roles are unchanged (`menu-<key>` on `cce-insights-ui` for Insights pages, on `cce-admin-ui` for
+the admin tabs), except that `admin-menus` no longer exists.
 
 ---
 
@@ -235,11 +218,11 @@ Roles). Only `SUPER_ADMIN` has this tab, and the service refuses the call to any
 
 ## Role-aware sidebar (Milestone 7; from the login token since improve/keycloak-menus phase 4)
 
-- **Sidebar from the login token.** The console keeps a fixed list of its tabs — **Users**, **Roles**, **Menus**,
-  **Protocols**, in that order, each with its icon (`UsersIcon`, `ShieldCheckIcon`, `Bars3Icon`, `DocumentTextIcon`) —
+- **Sidebar from the login token.** The console keeps a fixed list of its tabs — **Users**, **Roles**,
+  **Protocols**, in that order, each with its icon (`UsersIcon`, `ShieldCheckIcon`, `DocumentTextIcon`) —
   and shows the ones the person's token holds. Keycloak puts them there as the client roles `menu-admin-users`,
-  `menu-admin-roles`, `menu-admin-menus`, `menu-admin-protocols` on `cce-admin-ui` (the roles a person's console roles
-  contain). A `SUPER_ADMIN` sees all four; anyone else only the tabs their roles carry. The order is always the fixed one,
+  `menu-admin-roles`, `menu-admin-protocols` on `cce-admin-ui` (the roles a person's console roles
+  contain). A `SUPER_ADMIN` sees all three; anyone else only the tabs their roles carry. The order is always the fixed one,
   whatever order the token lists them in, and a key this build has no tab for is ignored. No call to the admin service:
   the sidebar works even when the admin service is down. Each link's accessible name is just its label.
 - **Landing.** After sign-in a user lands on their first allowed tab.
@@ -256,13 +239,12 @@ Roles). Only `SUPER_ADMIN` has this tab, and the service refuses the call to any
 Admin console
   ☐ Users      (greyed — SUPER_ADMIN only)      for every role except SUPER_ADMIN
   ☐ Roles      (greyed — SUPER_ADMIN only)
-  ☐ Menus      (greyed — SUPER_ADMIN only)
   ☐ Protocols                                   can be ticked for any role
 Insights
   ☑ Dashboard  ☑ Facilities  ☐ Compliance ...
 ```
 
-  On the **`SUPER_ADMIN`** role **every** entry — the four admin tabs and all the insights menus — is ticked and
+  On the **`SUPER_ADMIN`** role **every** entry — the three admin tabs and all the insights menus — is ticked and
   **locked** (Milestone 9 follow-up): that role sees everything, so nothing can be unticked, and a note says so. The
   server enforces the rules (`409 ADMIN_MENU_REQUIRED` / `SUPER_ADMIN_MENU_REQUIRED` / `ADMIN_MENU_SUPER_ADMIN_ONLY`,
   shown inline if it ever refuses a save); the greying-out just avoids offering what would be refused. A locked entry

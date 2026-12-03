@@ -31,13 +31,12 @@ const location = () => screen.getByTestId("location").textContent;
 
 describe("App shell — sidebar from the login token", () => {
   it("draws the tabs the token's menu keys name, in the console's fixed order (not the token's)", async () => {
-    setTokenMenuKeys(["admin-protocols", "admin-menus", "admin-users", "admin-roles"]);
+    setTokenMenuKeys(["admin-protocols", "admin-users", "admin-roles"]);
     renderApp();
     expect(await within(sidebar()).findByRole("link", { name: "Users" })).toBeInTheDocument();
-    expect(linkNames()).toEqual(["Users", "Roles", "Menus", "Protocols"]);
+    expect(linkNames()).toEqual(["Users", "Roles", "Protocols"]);
     expect(within(sidebar()).getByRole("link", { name: "Users" })).toHaveAttribute("href", "/users");
     expect(within(sidebar()).getByRole("link", { name: "Roles" })).toHaveAttribute("href", "/roles");
-    expect(within(sidebar()).getByRole("link", { name: "Menus" })).toHaveAttribute("href", "/menus");
     expect(within(sidebar()).getByRole("link", { name: "Protocols" })).toHaveAttribute("href", "/protocols");
   });
 
@@ -61,7 +60,7 @@ describe("App shell — sidebar from the login token", () => {
     );
     renderApp();
     expect(await screen.findByText(/Could not load your profile/)).toBeInTheDocument();
-    expect(linkNames()).toEqual(["Users", "Roles", "Menus", "Protocols"]);
+    expect(linkNames()).toEqual(["Users", "Roles", "Protocols"]);
   });
 
   it("shows only the tabs the token carries — a Protocols-only user sees just Protocols", async () => {
@@ -112,25 +111,17 @@ describe("App shell — sidebar from the login token", () => {
     expect(mockDb.protocolListCalls).toBe(0);
   });
 
-  it("the Menus tab opens the read-only list of pages", async () => {
+  it("there is no Menus tab any more: an old /menus bookmark lands on the first allowed tab", async () => {
     renderApp("/menus");
-    expect(await screen.findByRole("rowgroup", { name: "Insights" })).toBeInTheDocument();
-    expect(screen.getByRole("rowgroup", { name: "Admin console" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /^Edit/ })).not.toBeInTheDocument();
-    expect(within(screen.getByRole("main")).queryAllByRole("button")).toEqual([]); // nothing to edit or arrange
-  });
-
-  it("an old bookmark to a menu's edit form lands on the Menus list", async () => {
-    renderApp("/menus/m-a4");
-    await screen.findByRole("rowgroup", { name: "Insights" });
-    expect(location()).toBe("/menus");
+    await waitFor(() => expect(location()).toBe("/users"));
+    expect(linkNames()).not.toContain("Menus");
   });
 
   it("shows each tab's icon beside its label, as decoration", async () => {
     renderApp("/users");
     const users = await within(sidebar()).findByRole("link", { name: "Users" });
 
-    for (const name of ["Users", "Roles", "Menus", "Protocols"]) {
+    for (const name of ["Users", "Roles", "Protocols"]) {
       const link = within(sidebar()).getByRole("link", { name });
       expect(link.querySelector("svg"), name).not.toBeNull();
       expect(link.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
