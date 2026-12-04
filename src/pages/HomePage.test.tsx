@@ -103,9 +103,8 @@ describe("HomePage — a Super Admin (every tab)", () => {
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(4);
 
-    // a user: the action in words, a "User" tag, a link, who did it, and when
+    // a user: the action in words, a link, who did it, and when
     expect(within(rows[0]).getByText("Changed user's roles")).toBeInTheDocument();
-    expect(within(rows[0]).getByText("User")).toBeInTheDocument();
     expect(link(rows[0], "mira.live")).toHaveAttribute("href", "/users/u-mira");
     expect(within(rows[0]).getByText("testadmin")).toBeInTheDocument();
     expect(within(rows[0]).getByText(/less than a minute ago/)).toBeInTheDocument();
@@ -115,14 +114,12 @@ describe("HomePage — a Super Admin (every tab)", () => {
     expect(within(rows[1]).getByText(/ago$/)).toBeInTheDocument();
     expect(within(rows[1]).getByText("System (script)")).toBeInTheDocument();
     expect(within(rows[1]).getByText("Created role")).toBeInTheDocument();
-    expect(within(rows[1]).getByText("Role")).toBeInTheDocument();
     expect(link(rows[1], "DATA_OPS")).toHaveAttribute("href", "/roles/r-dataops");
 
     expect(link(rows[2], "0f8e7d6c")).toHaveAttribute("href", "/roles/0f8e7d6c-1234-5678-9abc-def012345678"); // short id, no label
     expect(within(rows[3]).getByText("Something new")).toBeInTheDocument(); // an action this build doesn't know
     expect(within(rows[3]).getByText("thing")).toBeInTheDocument();
-    expect(within(rows[3]).queryByRole("link")).not.toBeInTheDocument(); // neither a user nor a role: no link, no tag
-    expect(within(rows[3]).queryByText("User")).not.toBeInTheDocument();
+    expect(within(rows[3]).queryByRole("link")).not.toBeInTheDocument(); // neither a user nor a role: no link
   });
 
   it("warns about failed changes and lists them in a table on Show: open the user, or create them again", async () => {

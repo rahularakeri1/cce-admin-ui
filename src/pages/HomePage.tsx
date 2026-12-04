@@ -362,24 +362,16 @@ function DateTime({ iso }: { iso: string }) {
   );
 }
 
-const KIND_LABEL: Record<string, string> = { USER: "User", ROLE: "Role" };
-
-/** The user or role a change was about: a small kind tag, then the name (a link while it still exists). */
+/** The user or role a change was about: its name, a link while it still exists. */
 function Which({ change }: { change: RecentChange }) {
-  const kind = KIND_LABEL[change.entityType];
   const text = change.entityLabel ?? change.entityId.slice(0, 8);
   const path = entityPath(change.entityType, change.entityId);
-  return (
-    <div className="flex items-center gap-2">
-      {kind && <span className="rounded bg-gray-100 px-1.5 py-0.5 text-xs font-medium text-gray-600">{kind}</span>}
-      {path ? (
-        <HoverLink to={path} className="text-blue-700">
-          {text}
-        </HoverLink>
-      ) : (
-        <span>{text}</span>
-      )}
-    </div>
+  return path ? (
+    <HoverLink to={path} className="text-blue-700">
+      {text}
+    </HoverLink>
+  ) : (
+    <span>{text}</span>
   );
 }
 
