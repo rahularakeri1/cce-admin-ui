@@ -1,11 +1,21 @@
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentType, type ReactNode, type SVGProps } from "react";
 import { Link } from "react-router-dom";
 import { format, formatDistanceToNow } from "date-fns";
-import { CheckCircleIcon, ExclamationTriangleIcon, QuestionMarkCircleIcon } from "@heroicons/react/24/outline";
+import {
+  CheckCircleIcon,
+  ClockIcon,
+  DocumentTextIcon,
+  ExclamationTriangleIcon,
+  QuestionMarkCircleIcon,
+  ShieldCheckIcon,
+  UsersIcon,
+  XCircleIcon,
+} from "@heroicons/react/24/outline";
 import { ApiError } from "../api/client";
 import type { Attention } from "../api/users";
 import type { Dashboard, FailedChange, RecentChange } from "../api/dashboard";
 import type { ProtocolDefinition } from "../api/protocols";
+import { InfoTip } from "../components/InfoTip";
 import { InlineForbidden } from "../components/InlineForbidden";
 import { useAdminMenus } from "../hooks/useAdminMenus";
 import { HOME_PROTOCOL_PAGE_SIZE, useDashboard, useHomeProtocols } from "../hooks/useDashboard";
@@ -16,33 +26,35 @@ import { classifyProtocolError } from "../lib/protocolErrors";
 // Home (docs/pages-and-wireframes.md § Home): what state the console is in, what needs attention, what changed. It only
 // reads; every action happens on the page a link leads to. Its cards follow the person's tabs: the summary needs
 // admin-users (SUPER_ADMIN only), the Protocols card needs admin-protocols.
+//
+// The look follows the Insights console's Dashboard: a page header with a description, small uppercase section labels, and
+// one rounded card of three-column tiles (tinted icon chip, ⓘ tooltip, big number, one context line).
 
 const ATTENTION_ORDER: Attention[] = ["INVITE_PENDING", "INVITE_EXPIRED", "RESET_PENDING", "EMAIL_UNVERIFIED"];
 
 const exact = (iso: string) => format(new Date(iso), "dd MMM yyyy HH:mm");
 
-function Card({ title, children, className = "" }: { title: string; children: ReactNode; className?: string }) {
+type IconType = ComponentType<SVGProps<SVGSVGElement>>;
+
+function SectionLabel({ children }: { children: ReactNode }) {
+  return <p className="mb-3 mt-8 text-xs font-semibold uppercase tracking-wide text-gray-400">{children}</p>;
+}
+
+function HoverLink({ to, className = "", ...rest }: { to: string; className?: string; "aria-label"?: string; title?: string; children: ReactNode }) {
+  return <Link to={to} className={`hover:underline ${className}`} {...rest} />;
+}
+
+/** An amber note inside a tile: something to look at. */
+function Callout({ children }: { children: ReactNode }) {
   return (
-    <section aria-label={title} className={`rounded-md border border-gray-200 bg-white p-4 ${className}`}>
-      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">{title}</h2>
-      {children}
-    </section>
+    <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+      <ExclamationTriangleIcon aria-hidden="true" className="mt-0.5 h-4 w-4 flex-none" />
+      <div>{children}</div>
+    </div>
   );
 }
 
-function Loading() {
-  return <p className="text-sm text-gray-400">Loading…</p>;
-}
-
-/** A card's own placeholder, so one slow source never blanks the others. */
-function Placeholder({ title, wide = false }: { title: string; wide?: boolean }) {
-  return (
-    <Card title={title} className={wide ? "md:col-span-3" : ""}>
-      <Loading />
-    </Card>
-  );
-}
-
+/** Inline warning text (no box), for the failed-changes line. */
 function Warning({ children }: { children: ReactNode }) {
   return (
     <div className="flex items-start gap-1.5 text-sm text-amber-800">
@@ -52,109 +64,190 @@ function Warning({ children }: { children: ReactNode }) {
   );
 }
 
-function CountLink({ to, children }: { to: string; children: ReactNode }) {
+// ---- Tiles ---------------------------------------------------------------------------------------------------------------
+
+interface TileProps {
+  icon: IconType;
+  iconClass: string;
+  title: string;
+  /** How the figure is worked out (the ⓘ tooltip). */
+  info: string;
+  /** The tile's own placeholder: one slow source never blanks the others. */
+  loading?: boolean;
+  /** The big number, usually a link to the page that lists it. null shows a dash (nothing to count). */
+  value: ReactNode;
+  /** One line under the number. */
+  context?: ReactNode;
+  /** Warnings and notes under the context. */
+  children?: ReactNode;
+}
+
+function Tile({ icon: Icon, iconClass, title, info, loading = false, value, context, children }: TileProps) {
+  const dash = loading || value === null;
   return (
-    <Link to={to} className="text-blue-700 hover:underline">
-      {children}
-    </Link>
+    <section aria-label={title} aria-busy={loading} className="flex flex-col py-4 lg:py-5">
+      <div className="flex items-start justify-between pr-1">
+        <span className={`flex h-12 w-12 items-center justify-center rounded-xl ${iconClass}`}>
+          <Icon aria-hidden="true" className="h-6 w-6" />
+        </span>
+        <InfoTip text={info} label={title} />
+      </div>
+      <h2 className="mt-4 text-base font-semibold text-gray-600">{title}</h2>
+      <p className={`mt-1.5 text-5xl font-bold tabular-nums ${dash ? "text-gray-300" : "text-gray-900"}`}>{dash ? "—" : value}</p>
+      <div className="mt-2 min-h-[18px] text-sm text-gray-500">{loading ? null : context}</div>
+      {!loading && children && <div className="mt-3 space-y-2">{children}</div>}
+    </section>
+  );
+}
+
+const TILE_COLUMNS: Record<number, string> = { 1: "lg:grid-cols-1", 2: "lg:grid-cols-2", 3: "lg:grid-cols-3" };
+
+/** The tiles in one rounded card, split by hairlines, like the Insights dashboard's indicator card. */
+function TileCard({ tiles }: { tiles: ReactNode[] }) {
+  return (
+    <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+      <div className={`grid grid-cols-1 ${TILE_COLUMNS[Math.min(tiles.length, 3)]}`}>
+        {tiles.map((tile, i) => (
+          <div key={i} className={i > 0 ? "border-t border-gray-100 lg:border-l lg:border-t-0 lg:pl-6" : ""}>
+            {tile}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** A card with a header bar, for the wide parts (system checks, recent changes). */
+function Panel({ title, subtitle, info, icon: Icon, children }: { title: string; subtitle?: string; info?: string; icon: IconType; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="rounded-xl border border-gray-200 bg-white shadow-sm">
+      <div className="flex items-center justify-between border-b border-gray-100 px-5 py-3">
+        <div className="flex items-center gap-2.5">
+          <Icon aria-hidden="true" className="h-5 w-5 text-gray-400" />
+          <div>
+            <h2 className="text-sm font-semibold text-gray-700">{title}</h2>
+            {subtitle && <p className="text-xs text-gray-500">{subtitle}</p>}
+          </div>
+        </div>
+        {info && <InfoTip text={info} label={title} />}
+      </div>
+      <div className="p-5">{children}</div>
+    </section>
   );
 }
 
 // ---- People ------------------------------------------------------------------------------------------------------------
 
-function PeopleCard({ people }: { people: Dashboard["people"] }) {
+function PeopleTile({ people }: { people: Dashboard["people"] }) {
   const needing = ATTENTION_ORDER.filter((a) => people.attention[a] > 0);
-  const capped = people.capped;
+  const total = people.capped ? "1000+" : String(people.total);
   return (
-    <Card title="People">
-      <ul className="space-y-1 text-sm text-gray-800">
-        <li>
-          <CountLink to="/users">{capped ? "1000+" : people.total} total</CountLink>
-        </li>
-        <li>
-          <CountLink to="/users?status=ACTIVE">{people.active} active</CountLink>
-        </li>
-        <li>
-          <CountLink to="/users?status=INACTIVE">{people.inactive} inactive</CountLink>
-        </li>
-      </ul>
+    <Tile
+      icon={UsersIcon}
+      iconClass="bg-sky-50 text-sky-600"
+      title="People"
+      info="Everyone Keycloak returns for this console (up to 1000). Active people can sign in. 'Needs attention' lists people whose invitation, password reset or email verification hasn't been completed."
+      value={
+        <HoverLink to="/users" aria-label={`${total} total`}>
+          {total}
+        </HoverLink>
+      }
+      context={
+        <>
+          <HoverLink to="/users?status=ACTIVE" className="font-semibold text-green-600">
+            {people.active} active
+          </HoverLink>
+          <span className="text-gray-400"> · </span>
+          <HoverLink to="/users?status=INACTIVE" className="font-semibold text-gray-500">
+            {people.inactive} inactive
+          </HoverLink>
+        </>
+      }
+    >
       {needing.length > 0 && (
-        <div className="mt-3">
-          <Warning>
-            <p className="font-medium">Needs attention</p>
-            <ul className="mt-1 space-y-0.5">
-              {needing.map((a) => (
-                <li key={a}>
-                  <CountLink to={`/users?attention=${a}`}>
-                    {people.attention[a]} {ATTENTION[a].label.toLowerCase()}
-                  </CountLink>
-                </li>
-              ))}
-            </ul>
-          </Warning>
-        </div>
+        <Callout>
+          <p className="font-medium">Needs attention</p>
+          <ul className="mt-1 space-y-0.5">
+            {needing.map((a) => (
+              <li key={a}>
+                <HoverLink to={`/users?attention=${a}`} className="text-blue-700">
+                  {people.attention[a]} {ATTENTION[a].label.toLowerCase()}
+                </HoverLink>
+              </li>
+            ))}
+          </ul>
+        </Callout>
       )}
-      {capped && (
-        <p className="mt-3 text-xs text-gray-500">
-          The counts cover the first 1000 people Keycloak returned; there are more.
-        </p>
+      {people.capped && (
+        <p className="text-xs text-gray-500">The counts cover the first 1000 people Keycloak returned; there are more.</p>
       )}
-    </Card>
+    </Tile>
   );
 }
 
 // ---- Roles -------------------------------------------------------------------------------------------------------------
 
-function RolesCard({ roles }: { roles: Dashboard["roles"] }) {
+function RolesTile({ roles }: { roles: Dashboard["roles"] }) {
   return (
-    <Card title="Roles">
-      <p className="text-sm text-gray-800">
-        <CountLink to="/roles">
-          {roles.total} console {roles.total === 1 ? "role" : "roles"}
-        </CountLink>
-      </p>
+    <Tile
+      icon={ShieldCheckIcon}
+      iconClass="bg-violet-50 text-violet-600"
+      title="Roles"
+      info="Console roles. 'Can't open the console' means a role has an admin tab but no gateway permission for GET /admin/v1/me, so the people holding it are refused at the first call."
+      value={
+        <HoverLink to="/roles" aria-label={`${roles.total} console ${roles.total === 1 ? "role" : "roles"}`}>
+          {roles.total}
+        </HoverLink>
+      }
+      context={roles.total === 1 ? "console role" : "console roles"}
+    >
       {roles.withoutMembers.length > 0 && (
-        <p className="mt-2 text-sm text-gray-600">
+        <p className="text-sm text-gray-600">
           No members:{" "}
           {roles.withoutMembers.map((r, i) => (
             <span key={r.id}>
               {i > 0 && ", "}
-              <Link to={`/roles/${r.id}`} title={r.displayName} className="font-mono text-blue-700 hover:underline">
+              <HoverLink to={`/roles/${r.id}`} title={r.displayName} className="font-mono text-blue-700">
                 {r.name}
-              </Link>
+              </HoverLink>
             </span>
           ))}
         </p>
       )}
       {roles.missingConsoleRule === null ? (
-        <p className="mt-2 text-sm text-gray-500">The console-access check couldn't be run: the database can't be read.</p>
+        <p className="text-sm text-gray-500">The console-access check couldn't be run: the database can't be read.</p>
       ) : (
         roles.missingConsoleRule.length > 0 && (
-          <div className="mt-2">
-            <Warning>
-              <p className="font-medium">Can't open the console</p>
-              <ul className="mt-1 space-y-0.5">
-                {roles.missingConsoleRule.map((r) => (
-                  <li key={r.id}>
-                    <Link to={`/roles/${r.id}/permissions`} title={r.displayName} className="font-mono text-blue-700 hover:underline">
-                      {r.name}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-1 text-xs text-amber-700">
-                These roles have an admin tab but no permission for <code>GET /admin/v1/me</code>, so their people are refused
-                — add it on the role's Permissions tab.
-              </p>
-            </Warning>
-          </div>
+          <Callout>
+            <p className="font-medium">Can't open the console</p>
+            <ul className="mt-1 space-y-0.5">
+              {roles.missingConsoleRule.map((r) => (
+                <li key={r.id}>
+                  <HoverLink to={`/roles/${r.id}/permissions`} title={r.displayName} className="font-mono text-blue-700">
+                    {r.name}
+                  </HoverLink>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1 text-xs text-amber-700">
+              These roles have an admin tab but no permission for <code>GET /admin/v1/me</code>, so their people are refused — add
+              it on the role's Permissions tab.
+            </p>
+          </Callout>
         )
       )}
-    </Card>
+    </Tile>
   );
 }
 
 // ---- Protocols ---------------------------------------------------------------------------------------------------------
+
+const PROTOCOLS_TILE = {
+  icon: DocumentTextIcon,
+  iconClass: "bg-emerald-50 text-emerald-600",
+  title: "Protocols",
+  info: "Protocols loaded in the protocol service (the newest 200). More than one ACTIVE version of the same protocol means patients are enrolled on both; retire the one you don't want.",
+};
 
 /** Protocol URLs with more than one ACTIVE version: patients are enrolled on both. */
 function duplicateActive(items: ProtocolDefinition[]): [string, ProtocolDefinition[]][] {
@@ -168,13 +261,13 @@ function duplicateActive(items: ProtocolDefinition[]): [string, ProtocolDefiniti
     .map(([url, versions]) => [url, [...versions].sort((a, b) => a.version.localeCompare(b.version, undefined, { numeric: true }))]);
 }
 
-function ProtocolsCard() {
+function ProtocolsTile() {
   const protocols = useHomeProtocols(true);
-  if (protocols.isLoading) return <Placeholder title="Protocols" />;
+  if (protocols.isLoading) return <Tile {...PROTOCOLS_TILE} loading value={null} />;
   if (protocols.error) {
     const failure = classifyProtocolError(protocols.error, "load");
     return (
-      <Card title="Protocols">
+      <Tile {...PROTOCOLS_TILE} value={null}>
         <p role="alert" className="text-sm text-red-700">
           {failure.message}
         </p>
@@ -182,50 +275,50 @@ function ProtocolsCard() {
           <button
             type="button"
             onClick={() => protocols.refetch()}
-            className="mt-2 rounded-md border border-gray-300 px-3 py-1 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            className="rounded-md border border-gray-300 px-3 py-1 text-sm font-medium text-gray-700 hover:bg-gray-50"
           >
             Retry
           </button>
         )}
-      </Card>
+      </Tile>
     );
   }
   const page = protocols.data!;
   const active = page.items.filter((p) => p.status === "ACTIVE").length;
   const retired = page.items.filter((p) => p.status === "RETIRED").length;
-  const duplicates = duplicateActive(page.items);
   return (
-    <Card title="Protocols">
-      <p className="text-sm text-gray-800">
-        <CountLink to="/protocols">
-          {active} active · {retired} retired
-        </CountLink>
-      </p>
+    <Tile
+      {...PROTOCOLS_TILE}
+      value={
+        <HoverLink to="/protocols" aria-label={`${active} active`}>
+          {active}
+        </HoverLink>
+      }
+      context={<>{retired} retired</>}
+    >
       {page.total > page.items.length && (
-        <p className="mt-1 text-xs text-gray-500">
+        <p className="text-xs text-gray-500">
           Counts cover the newest {HOME_PROTOCOL_PAGE_SIZE} of {page.total} protocols.
         </p>
       )}
-      {duplicates.map(([url, versions]) => (
-        <div key={url} className="mt-2">
-          <Warning>
-            <p className="font-medium">{versions.length} ACTIVE versions of one protocol:</p>
-            <p className="break-all font-mono text-xs">{url}</p>
-            <p className="mt-0.5">
-              {versions.map((v, i) => (
-                <span key={v.id}>
-                  {i > 0 && ", "}
-                  <Link to={`/protocols/${v.id}`} className="text-blue-700 hover:underline">
-                    {v.version}
-                  </Link>
-                </span>
-              ))}
-            </p>
-            <p className="mt-0.5 text-xs text-amber-700">Patients are enrolled on each — retire the one you don't want.</p>
-          </Warning>
-        </div>
+      {duplicateActive(page.items).map(([url, versions]) => (
+        <Callout key={url}>
+          <p className="font-medium">{versions.length} ACTIVE versions of one protocol:</p>
+          <p className="break-all font-mono text-xs">{url}</p>
+          <p className="mt-0.5">
+            {versions.map((v, i) => (
+              <span key={v.id}>
+                {i > 0 && ", "}
+                <HoverLink to={`/protocols/${v.id}`} className="text-blue-700">
+                  {v.version}
+                </HoverLink>
+              </span>
+            ))}
+          </p>
+          <p className="mt-0.5 text-xs text-amber-700">Patients are enrolled on each — retire the one you don't want.</p>
+        </Callout>
       ))}
-    </Card>
+    </Tile>
   );
 }
 
@@ -233,30 +326,38 @@ function ProtocolsCard() {
 
 type CheckState = "ok" | "warn" | "unknown";
 
+const CHECK_STYLE: Record<CheckState, { box: string; icon: IconType }> = {
+  ok: { box: "bg-green-50 text-green-700", icon: CheckCircleIcon },
+  warn: { box: "bg-amber-50 text-amber-800", icon: XCircleIcon },
+  unknown: { box: "bg-gray-100 text-gray-600", icon: QuestionMarkCircleIcon },
+};
+
 function Check({ state, children }: { state: CheckState; children: ReactNode }) {
-  const Icon = state === "ok" ? CheckCircleIcon : state === "warn" ? ExclamationTriangleIcon : QuestionMarkCircleIcon;
-  const color = state === "ok" ? "text-green-700" : state === "warn" ? "text-amber-800" : "text-gray-500";
+  const { box, icon: Icon } = CHECK_STYLE[state];
   return (
-    <li className={`flex items-start gap-1.5 text-sm ${color}`}>
+    <li className={`flex items-start gap-2 rounded-lg px-3 py-2 text-sm font-medium ${box}`}>
       <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 flex-none" />
       <span>{children}</span>
     </li>
   );
 }
 
-function SystemChecksCard({ checks }: { checks: Dashboard["checks"] }) {
+function SystemChecksPanel({ checks }: { checks: Dashboard["checks"] }) {
   return (
-    <Card title="System checks" className="md:col-span-3">
-      <ul className="flex flex-wrap gap-x-8 gap-y-1">
+    <Panel
+      title="System checks"
+      subtitle="What the console depends on to work"
+      info="Email: without a mail server in the realm, invitations and password emails can't be sent. Brute-force protection locks an account after repeated wrong passwords."
+      icon={CheckCircleIcon}
+    >
+      <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {checks.database === "UP" ? (
           <Check state="ok">Database</Check>
         ) : (
           <Check state="warn">Database can't be read — recent changes can't be shown</Check>
         )}
         {checks.email === "SET" && <Check state="ok">Email server set</Check>}
-        {checks.email === "NOT_SET" && (
-          <Check state="warn">Email not set — invitations and password emails can't be sent</Check>
-        )}
+        {checks.email === "NOT_SET" && <Check state="warn">Email not set — invitations and password emails can't be sent</Check>}
         {checks.email === "UNKNOWN" && <Check state="unknown">Email couldn't be checked</Check>}
         {checks.bruteForceProtection === "ON" && <Check state="ok">Brute-force protection on</Check>}
         {checks.bruteForceProtection === "OFF" && (
@@ -264,7 +365,7 @@ function SystemChecksCard({ checks }: { checks: Dashboard["checks"] }) {
         )}
         {checks.bruteForceProtection === "UNKNOWN" && <Check state="unknown">Brute-force protection couldn't be checked</Check>}
       </ul>
-    </Card>
+    </Panel>
   );
 }
 
@@ -280,9 +381,9 @@ function Which({ change }: { change: RecentChange }) {
   const text = change.entityLabel ?? change.entityId.slice(0, 8);
   const path = entityPath(change.entityType, change.entityId);
   return path ? (
-    <Link to={path} className="text-blue-700 hover:underline">
+    <HoverLink to={path} className="text-blue-700">
       {text}
-    </Link>
+    </HoverLink>
   ) : (
     <span>{text}</span>
   );
@@ -298,19 +399,15 @@ function FailedRow({ change }: { change: FailedChange }) {
       </span>
       <span className="w-32 flex-none font-mono text-xs text-gray-800">{change.username ?? change.entityId.slice(0, 8)}</span>
       {change.personExists ? (
-        <Link
-          to={`/users/${change.entityId}`}
-          title="Check this person — Keycloak may not match what was asked"
-          className="text-blue-700 hover:underline"
-        >
+        <HoverLink to={`/users/${change.entityId}`} title="Check this person — Keycloak may not match what was asked" className="text-blue-700">
           Open person
-        </Link>
+        </HoverLink>
       ) : (
         <span className="text-gray-600">
           Account removed —{" "}
-          <Link to="/users/new" className="text-blue-700 hover:underline">
+          <HoverLink to="/users/new" className="text-blue-700">
             Create again
-          </Link>
+          </HoverLink>
         </span>
       )}
     </li>
@@ -323,7 +420,7 @@ function FailedChanges({ activity }: { activity: Dashboard["activity"] }) {
   if (count === 0) return null;
   const listed = activity.failed ?? [];
   return (
-    <div className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
+    <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
       <div className="flex items-center justify-between gap-3">
         <Warning>
           {count} failed {count === 1 ? "change" : "changes"} in the last 30 days
@@ -355,9 +452,9 @@ function FailedChanges({ activity }: { activity: Dashboard["activity"] }) {
   );
 }
 
-function RecentChangesCard({ activity, databaseDown }: { activity: Dashboard["activity"]; databaseDown: boolean }) {
+function RecentChangesPanel({ activity, databaseDown }: { activity: Dashboard["activity"]; databaseDown: boolean }) {
   return (
-    <Card title="Recent changes" className="md:col-span-3">
+    <Panel title="Recent changes" subtitle="The last 10 changes made in this console" icon={ClockIcon}>
       {activity.recent === null ? (
         <p className="text-sm text-gray-500">
           {databaseDown ? "Recent changes couldn't be loaded: the database can't be read." : "Recent changes couldn't be loaded."}
@@ -368,34 +465,36 @@ function RecentChangesCard({ activity, databaseDown }: { activity: Dashboard["ac
           {activity.recent.length === 0 ? (
             <p className="text-sm text-gray-500">No changes yet.</p>
           ) : (
-            <table className="w-full text-left text-sm">
-              <thead className="text-xs uppercase text-gray-500">
-                <tr>
-                  <th className="py-1 pr-4 font-medium">When</th>
-                  <th className="py-1 pr-4 font-medium">Who</th>
-                  <th className="py-1 pr-4 font-medium">What</th>
-                  <th className="py-1 font-medium">Which</th>
-                </tr>
-              </thead>
-              <tbody>
-                {activity.recent.map((c) => (
-                  <tr key={c.id} className="border-t border-gray-100">
-                    <td className="py-1.5 pr-4 text-gray-600" title={exact(c.createdAt)}>
-                      {formatDistanceToNow(new Date(c.createdAt), { addSuffix: true })}
-                    </td>
-                    <td className="py-1.5 pr-4 text-gray-700">{c.actorUsername || "a script"}</td>
-                    <td className="py-1.5 pr-4 text-gray-800">{auditActionLabel(c.action)}</td>
-                    <td className="py-1.5">
-                      <Which change={c} />
-                    </td>
+            <div className="overflow-x-auto rounded-lg border border-gray-200">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+                  <tr>
+                    <th className="px-4 py-2 font-medium">When</th>
+                    <th className="px-4 py-2 font-medium">Who</th>
+                    <th className="px-4 py-2 font-medium">What</th>
+                    <th className="px-4 py-2 font-medium">Which</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {activity.recent.map((c) => (
+                    <tr key={c.id} className="border-t border-gray-100">
+                      <td className="px-4 py-2 text-gray-600" title={exact(c.createdAt)}>
+                        {formatDistanceToNow(new Date(c.createdAt), { addSuffix: true })}
+                      </td>
+                      <td className="px-4 py-2 text-gray-700">{c.actorUsername || "a script"}</td>
+                      <td className="px-4 py-2 text-gray-800">{auditActionLabel(c.action)}</td>
+                      <td className="px-4 py-2">
+                        <Which change={c} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </>
       )}
-    </Card>
+    </Panel>
   );
 }
 
@@ -407,11 +506,9 @@ function SummaryProblem({ error, onRetry }: { error: unknown; onRetry: () => voi
   }
   const keycloakDown = error instanceof ApiError && error.code === "KEYCLOAK_SYNC_FAILED";
   return (
-    <div role="alert" className="flex items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+    <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
       <span>
-        {keycloakDown
-          ? "Keycloak can't be reached — people and roles can't be shown right now."
-          : "Couldn't load the summary."}
+        {keycloakDown ? "Keycloak can't be reached — people and roles can't be shown right now." : "Couldn't load the summary."}
       </span>
       <button
         type="button"
@@ -431,25 +528,38 @@ export default function HomePage() {
   const dashboard = useDashboard(showSummary);
   const protocols = useHomeProtocols(showProtocols);
   const data = dashboard.data;
-  const databaseDown = data?.checks.database === "DOWN";
   const loading = dashboard.isLoading;
+  const databaseDown = data?.checks.database === "DOWN";
 
   function refresh() {
     if (showSummary) void dashboard.refetch();
     if (showProtocols) void protocols.refetch();
   }
 
+  const tiles: ReactNode[] = [];
+  if (showSummary && data) tiles.push(<PeopleTile people={data.people} />, <RolesTile roles={data.roles} />);
+  if (showSummary && !data && loading) {
+    tiles.push(
+      <Tile icon={UsersIcon} iconClass="bg-sky-50 text-sky-600" title="People" info="" loading value={null} />,
+      <Tile icon={ShieldCheckIcon} iconClass="bg-violet-50 text-violet-600" title="Roles" info="" loading value={null} />,
+    );
+  }
+  if (showProtocols) tiles.push(<ProtocolsTile />);
+
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-gray-900">Home</h1>
+      <div className="mb-6 flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Home</h1>
+          <p className="mt-1 text-sm text-gray-500">The state of the console, what needs attention, and what changed recently</p>
+        </div>
         <div className="flex items-center gap-3 text-sm text-gray-500">
           {data && <span title={exact(data.generatedAt)}>updated {format(new Date(data.generatedAt), "HH:mm")}</span>}
           <button
             type="button"
             onClick={refresh}
             disabled={dashboard.isFetching || protocols.isFetching}
-            className="rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+            className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
           >
             Refresh
           </button>
@@ -462,19 +572,33 @@ export default function HomePage() {
         </div>
       )}
 
-      <div className="grid gap-4 md:grid-cols-3">
-        {showSummary && (data ? <PeopleCard people={data.people} /> : loading && <Placeholder title="People" />)}
-        {showSummary && (data ? <RolesCard roles={data.roles} /> : loading && <Placeholder title="Roles" />)}
-        {showProtocols && <ProtocolsCard />}
-        {showSummary &&
-          (data ? <SystemChecksCard checks={data.checks} /> : loading && <Placeholder title="System checks" wide />)}
-        {showSummary &&
-          (data ? (
-            <RecentChangesCard activity={data.activity} databaseDown={databaseDown} />
+      {tiles.length > 0 && (
+        <>
+          <SectionLabel>Overview</SectionLabel>
+          <TileCard tiles={tiles} />
+        </>
+      )}
+
+      {showSummary && (data || loading) && (
+        <>
+          <SectionLabel>System</SectionLabel>
+          {data ? (
+            <SystemChecksPanel checks={data.checks} />
           ) : (
-            loading && <Placeholder title="Recent changes" wide />
-          ))}
-      </div>
+            <Panel title="System checks" icon={CheckCircleIcon}>
+              <p className="text-sm text-gray-400">Loading…</p>
+            </Panel>
+          )}
+          <SectionLabel>Activity</SectionLabel>
+          {data ? (
+            <RecentChangesPanel activity={data.activity} databaseDown={databaseDown} />
+          ) : (
+            <Panel title="Recent changes" icon={ClockIcon}>
+              <p className="text-sm text-gray-400">Loading…</p>
+            </Panel>
+          )}
+        </>
+      )}
 
       {!showSummary && !showProtocols && (
         <p className="text-sm text-gray-600">Nothing to summarise for your tabs — use the sidebar.</p>

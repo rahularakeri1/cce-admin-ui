@@ -12,24 +12,42 @@ The page everyone lands on after sign-in. It answers three questions: what state
 and what changed recently. It only reads; every action happens on the page a link leads to.
 
 ```
-┌─ Home ──────────────────────────────────────────────── updated 10:15 [Refresh] ─┐
-│ People               │ Roles                    │ Protocols                     │
-│ 42 total             │ 6 console roles          │ 5 active · 2 retired          │
-│ 38 active            │ No members: L2_SUPPORT   │ ⚠ Two ACTIVE versions:        │
-│ 4 inactive           │ ⚠ Can't open the console:│   …/PlanDefinition/anc        │
-│ ⚠ Needs attention    │   DATA_OPS               │   1.0.0, 1.1.0                │
-│   2 invite expired   │   (no GET /admin/v1/me   │                               │
-│   1 email unverified │    rule — fix it)        │                               │
-├──────────────────────┴──────────────────────────┴───────────────────────────────┤
-│ System checks   ✓ Database   ⚠ Email not set — invitations can't be sent         │
-│                 ✓ Brute-force protection on                                      │
-├──────────────────────────────────────────────────────────────────────────────────┤
-│ Recent changes                                     ⚠ 1 failed change in 30 days │
-│ When        Who         What                Which                               │
-│ 09:58       testadmin   Changed roles       mira.live                           │
-│ yesterday   testadmin   Created role        DATA_OPS                            │
-└──────────────────────────────────────────────────────────────────────────────────┘
+Home                                                          updated 10:15 [Refresh]
+The state of the console, what needs attention, and what changed recently
+
+OVERVIEW
+┌──────────────────────────┬──────────────────────────┬──────────────────────────────┐
+│ [people]            (i)  │ [shield]            (i)  │ [document]              (i)  │
+│ People                   │ Roles                    │ Protocols                    │
+│ 42                       │ 6                        │ 5                            │
+│ 38 active · 4 inactive   │ console roles            │ 2 retired                    │
+│ ┌─ Needs attention ────┐ │ No members: L2_SUPPORT   │ ┌─ 2 ACTIVE versions of one ┐│
+│ │ 2 invite expired     │ │ ┌─ Can't open the ─────┐ │ │  protocol: …/anc          ││
+│ │ 1 email not verified │ │ │  console: DATA_OPS   │ │ │  1.0.0, 1.1.0             ││
+│ └──────────────────────┘ │ └──────────────────────┘ │ └───────────────────────────┘│
+└──────────────────────────┴──────────────────────────┴──────────────────────────────┘
+
+SYSTEM
+┌─ System checks ──────────────────────────────────────────────────────────── (i) ─┐
+│ ✓ Database      ✗ Email not set — invitations and password emails can't be sent  │
+│ ✓ Brute-force protection on                                                       │
+└───────────────────────────────────────────────────────────────────────────────────┘
+
+ACTIVITY
+┌─ Recent changes ──────────────────────────────────────────────────────────────────┐
+│ ⚠ 1 failed change in the last 30 days                                    [Show]  │
+│ WHEN        WHO         WHAT                 WHICH                                │
+│ 17 min ago  testadmin   Changed roles        mira.live                            │
+│ yesterday   testadmin   Created role         DATA_OPS                             │
+└───────────────────────────────────────────────────────────────────────────────────┘
 ```
+
+**Look.** Home follows the Insights console's Dashboard so the two read as one product: a page header with a one-line
+description, small uppercase section labels (*Overview*, *System*, *Activity*), and one rounded card of tiles split by
+hairlines. Each tile has a tinted icon chip, an ⓘ tooltip that says how the figure is worked out, a big number (itself the
+link to the page that lists it) and one context line; warnings sit under the context in an amber box. A tile that is still
+loading shows a dash, and a protocol manager's Overview has just the Protocols tile. System checks and Recent changes are
+cards with a header bar.
 
 - **Who sees what.** Home is not a tab from the token: it is shown to everyone who has at least one admin tab (a person
   with none still gets "No access to the admin console"). Its cards follow the person's tabs:
@@ -41,7 +59,7 @@ and what changed recently. It only reads; every action happens on the page a lin
 
   So a `SUPER_ADMIN` sees every card, and a protocol manager sees only the Protocols card. The endpoint and every field:
   [cce-admin-service api-reference.md § Home dashboard](../../cce-admin-service/docs/api-reference.md#home-dashboard).
-- **People.** Total, active, inactive, and one line per `attention` state that is not zero (same labels as the Users list:
+- **People.** Total (the big number), active and inactive (the context line), and one line per `attention` state that is not zero (same labels as the Users list:
   Invitation pending, Invite expired, Password reset pending, Email not verified). Each number links to the Users list
   already filtered: `/users?status=INACTIVE`, `/users?attention=INVITE_EXPIRED`, … When `people.capped` is true the total
   reads "1000+" with a note that the counts cover the first 1000 people Keycloak returned.

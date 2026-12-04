@@ -21,9 +21,13 @@ function renderPage() {
 }
 
 const card = (name: string) => screen.getByRole("region", { name });
-/** The card once loaded: its placeholder has the same name and is replaced, not filled. */
+/** The card once loaded: a tile is marked busy and shows a dash while loading, a panel says "Loading…". */
 async function findCard(name: string): Promise<HTMLElement> {
-  await waitFor(() => expect(within(screen.getByRole("region", { name })).queryByText("Loading…")).not.toBeInTheDocument());
+  await waitFor(() => {
+    const el = screen.getByRole("region", { name });
+    expect(el).not.toHaveAttribute("aria-busy", "true");
+    expect(within(el).queryByText("Loading…")).not.toBeInTheDocument();
+  });
   return card(name);
 }
 const link = (scope: HTMLElement, name: string | RegExp) => within(scope).getByRole("link", { name });
@@ -44,7 +48,7 @@ describe("HomePage — a Super Admin (every tab)", () => {
   it("counts people, with each number linking to the Users list already filtered", async () => {
     renderPage();
     const people = await findCard("People");
-    await within(people).findByText("42 total");
+    expect(link(people, "42 total")).toHaveTextContent("42"); // the big number is the link
     expect(link(people, "42 total")).toHaveAttribute("href", "/users");
     expect(link(people, "38 active")).toHaveAttribute("href", "/users?status=ACTIVE");
     expect(link(people, "4 inactive")).toHaveAttribute("href", "/users?status=INACTIVE");
@@ -59,14 +63,14 @@ describe("HomePage — a Super Admin (every tab)", () => {
     mockDb.dashboardVariant = "capped";
     renderPage();
     const people = await findCard("People");
-    expect(await within(people).findByText("1000+ total")).toBeInTheDocument();
+    expect(link(people, "1000+ total")).toHaveTextContent("1000+");
     expect(within(people).getByText(/first 1000 people Keycloak returned/)).toBeInTheDocument();
   });
 
   it("lists roles nobody holds, and warns about roles that can't open the console, linking to their Permissions tab", async () => {
     renderPage();
     const roles = await findCard("Roles");
-    expect(await within(roles).findByText("6 console roles")).toBeInTheDocument();
+    expect(link(roles, "6 console roles")).toHaveAttribute("href", "/roles");
     expect(link(roles, "L2_SUPPORT")).toHaveAttribute("href", "/roles/r-l2");
     expect(within(roles).getByText("Can't open the console")).toBeInTheDocument();
     expect(link(roles, "DATA_OPS")).toHaveAttribute("href", "/roles/r-dataops/permissions");
@@ -77,14 +81,13 @@ describe("HomePage — a Super Admin (every tab)", () => {
     mockDb.dashboard.roles.missingConsoleRule = [];
     renderPage();
     const roles = await findCard("Roles");
-    await within(roles).findByText("6 console roles");
     expect(within(roles).queryByText("Can't open the console")).not.toBeInTheDocument();
   });
 
   it("shows the system checks: all fine", async () => {
     renderPage();
     const checks = await findCard("System checks");
-    expect(await within(checks).findByText("Database")).toBeInTheDocument();
+    expect(within(checks).getByText("Database")).toBeInTheDocument();
     expect(within(checks).getByText("Email server set")).toBeInTheDocument();
     expect(within(checks).getByText("Brute-force protection on")).toBeInTheDocument();
   });
@@ -93,14 +96,14 @@ describe("HomePage — a Super Admin (every tab)", () => {
     mockDb.dashboard.checks = { database: "UP", email: "NOT_SET", bruteForceProtection: "OFF" };
     const { unmount } = renderPage();
     let checks = await findCard("System checks");
-    expect(await within(checks).findByText(/Email not set — invitations and password emails can't be sent/)).toBeInTheDocument();
+    expect(within(checks).getByText(/Email not set — invitations and password emails can't be sent/)).toBeInTheDocument();
     expect(within(checks).getByText(/Brute-force protection off/)).toBeInTheDocument();
     unmount();
 
     mockDb.dashboard.checks = { database: "UP", email: "UNKNOWN", bruteForceProtection: "UNKNOWN" };
     renderPage();
     checks = await findCard("System checks");
-    expect(await within(checks).findByText("Email couldn't be checked")).toBeInTheDocument();
+    expect(within(checks).getByText("Email couldn't be checked")).toBeInTheDocument();
     expect(within(checks).getByText("Brute-force protection couldn't be checked")).toBeInTheDocument();
   });
 
@@ -137,7 +140,7 @@ describe("HomePage — a Super Admin (every tab)", () => {
     mockDb.dashboard.activity.failedLast30Days = 3;
     renderPage();
     const recent = await findCard("Recent changes");
-    expect(await within(recent).findByText("3 failed changes in the last 30 days")).toBeInTheDocument();
+    expect(within(recent).getByText("3 failed changes in the last 30 days")).toBeInTheDocument();
     expect(within(recent).queryByRole("list", { name: "Failed changes" })).not.toBeInTheDocument();
 
     await user.click(within(recent).getByRole("button", { name: "Show" }));
@@ -162,15 +165,16 @@ describe("HomePage — a Super Admin (every tab)", () => {
     mockDb.dashboard.activity.failedLast30Days = 0;
     renderPage();
     const recent = await findCard("Recent changes");
-    await within(recent).findByText("Changed roles");
+    expect(within(recent).getByText("Changed roles")).toBeInTheDocument();
     expect(within(recent).queryByText(/failed change/)).not.toBeInTheDocument();
   });
 
   it("counts protocols and links to the Protocols tab", async () => {
     renderPage();
     const protocols = await findCard("Protocols");
-    expect(await within(protocols).findByText("1 active · 1 retired")).toBeInTheDocument();
-    expect(link(protocols, "1 active · 1 retired")).toHaveAttribute("href", "/protocols");
+    expect(link(protocols, "1 active")).toHaveAttribute("href", "/protocols");
+    expect(link(protocols, "1 active")).toHaveTextContent("1");
+    expect(within(protocols).getByText("1 retired")).toBeInTheDocument();
   });
 
   it("warns about a protocol with more than one ACTIVE version, linking to each version", async () => {
@@ -178,9 +182,9 @@ describe("HomePage — a Super Admin (every tab)", () => {
     mockDb.protocols.push(protocol(11, "http://openphc.org/PlanDefinition/anc", "1.2.0", "ACTIVE"));
     renderPage();
     const protocols = await findCard("Protocols");
-    expect(await within(protocols).findByText("2 ACTIVE versions of one protocol:")).toBeInTheDocument();
+    expect(within(protocols).getByText("2 ACTIVE versions of one protocol:")).toBeInTheDocument();
     expect(within(protocols).getByText("http://openphc.org/PlanDefinition/anc")).toBeInTheDocument();
-    const versions = within(protocols).getAllByRole("link").slice(1);
+    const versions = within(protocols).getAllByRole("link").slice(1); // the first link is the big number
     expect(versions.map((a) => a.textContent)).toEqual(["1.2.0", "1.10.0"]); // in version order
     expect(versions[0]).toHaveAttribute("href", "/protocols/p-11");
   });
@@ -189,7 +193,7 @@ describe("HomePage — a Super Admin (every tab)", () => {
     for (let i = 0; i < 199; i++) mockDb.protocols.push(protocol(100 + i, `http://x/PlanDefinition/p${i}`, "1.0.0", "RETIRED"));
     renderPage();
     const protocols = await findCard("Protocols");
-    expect(await within(protocols).findByText("Counts cover the newest 200 of 201 protocols.")).toBeInTheDocument();
+    expect(within(protocols).getByText("Counts cover the newest 200 of 201 protocols.")).toBeInTheDocument();
   });
 
   it("shows a protocol-service outage in the Protocols card only, with Retry", async () => {
@@ -197,25 +201,25 @@ describe("HomePage — a Super Admin (every tab)", () => {
     mockDb.protocolFailNext = GATEWAY_DOWN_500;
     renderPage();
     const protocols = await findCard("Protocols");
-    expect(await within(protocols).findByText(/Protocol service unavailable/)).toBeInTheDocument();
-    expect(await within(card("People")).findByText("42 total")).toBeInTheDocument(); // the other cards still show
+    expect(within(protocols).getByText(/Protocol service unavailable/)).toBeInTheDocument();
+    expect(link(await findCard("People"), "42 total")).toBeInTheDocument(); // the other cards still show
 
     await user.click(within(protocols).getByRole("button", { name: "Retry" }));
-    expect(await within(card("Protocols")).findByText("1 active · 1 retired")).toBeInTheDocument();
+    expect(await within(card("Protocols")).findByRole("link", { name: "1 active" })).toBeInTheDocument();
   });
 
   it("says when the role may not read protocols (gateway 403)", async () => {
     mockDb.protocolFailNext = GATEWAY_403;
     renderPage();
     const protocols = await findCard("Protocols");
-    expect(await within(protocols).findByText("Your role isn't allowed to do this.")).toBeInTheDocument();
+    expect(within(protocols).getByText("Your role isn't allowed to do this.")).toBeInTheDocument();
     expect(within(protocols).queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
   });
 
   it("shows the parts it has when the database can't be read", async () => {
     mockDb.dashboardVariant = "partial";
     renderPage();
-    expect(await within(await findCard("People")).findByText("42 total")).toBeInTheDocument();
+    expect(link(await findCard("People"), "42 total")).toBeInTheDocument();
     expect(within(card("Roles")).getByText(/console-access check couldn't be run/)).toBeInTheDocument();
     expect(within(card("Roles")).getByRole("link", { name: "L2_SUPPORT" })).toBeInTheDocument();
     expect(within(card("System checks")).getByText(/Database can't be read/)).toBeInTheDocument();
@@ -226,7 +230,7 @@ describe("HomePage — a Super Admin (every tab)", () => {
     mockDb.dashboardVariant = "keycloakDown";
     renderPage();
     expect(await screen.findByRole("alert")).toHaveTextContent("Keycloak can't be reached — people and roles can't be shown right now.");
-    expect(await within(card("Protocols")).findByText("1 active · 1 retired")).toBeInTheDocument();
+    expect(await within(card("Protocols")).findByRole("link", { name: "1 active" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "People" })).not.toBeInTheDocument();
   });
 
@@ -255,24 +259,64 @@ describe("HomePage — a Super Admin (every tab)", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Couldn't load the summary.");
     await user.click(within(alert).getByRole("button", { name: "Retry" }));
-    expect(await within(await findCard("People")).findByText("42 total")).toBeInTheDocument();
+    expect(link(await findCard("People"), "42 total")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("shows when the summary was made, and Refresh reloads the summary and the protocols", async () => {
     const user = userEvent.setup();
     renderPage();
-    await within(await findCard("People")).findByText("42 total");
-    await within(card("Protocols")).findByText("1 active · 1 retired");
+    await findCard("People");
+    await findCard("Protocols");
     expect(screen.getByText(/^updated \d{2}:\d{2}$/)).toBeInTheDocument();
     expect(mockDb.dashboardCalls).toBe(1);
     expect(mockDb.protocolListCalls).toBe(1);
 
     mockDb.dashboard.people.total = 43;
     await user.click(screen.getByRole("button", { name: "Refresh" }));
-    expect(await within(card("People")).findByText("43 total")).toBeInTheDocument();
+    expect(await within(card("People")).findByRole("link", { name: "43 total" })).toBeInTheDocument();
     await waitFor(() => expect(mockDb.protocolListCalls).toBe(2));
     expect(mockDb.dashboardCalls).toBe(2);
+  });
+});
+
+describe("HomePage — layout (follows the Insights dashboard)", () => {
+  it("has a page description and the Overview / System / Activity sections", async () => {
+    renderPage();
+    expect(screen.getByRole("heading", { name: "Home" })).toBeInTheDocument();
+    expect(screen.getByText(/what needs attention, and what changed recently/)).toBeInTheDocument();
+    await findCard("Recent changes");
+    for (const label of ["Overview", "System", "Activity"]) expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
+  it("shows each tile as a dash, marked busy, until its data arrives — then the big number", async () => {
+    renderPage();
+    const people = screen.getByRole("region", { name: "People" });
+    expect(people).toHaveAttribute("aria-busy", "true");
+    expect(people).toHaveTextContent("—");
+    expect(screen.getByRole("region", { name: "Protocols" })).toHaveAttribute("aria-busy", "true");
+
+    const loaded = await findCard("People");
+    expect(loaded).toHaveAttribute("aria-busy", "false");
+    expect(loaded).not.toHaveTextContent("—");
+    expect(loaded).toHaveTextContent("42");
+  });
+
+  it("explains how a figure is worked out in an ⓘ tooltip on each tile", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const roles = await findCard("Roles");
+    await user.hover(within(roles).getByRole("button", { name: "About Roles" }));
+    expect(within(roles).getByRole("tooltip")).toHaveTextContent(/no gateway permission for GET \/admin\/v1\/me/);
+  });
+
+  it("shows only the Overview section to a protocol manager", async () => {
+    setTokenMenuKeys(["admin-protocols"]);
+    renderPage();
+    await findCard("Protocols");
+    expect(screen.getByText("Overview")).toBeInTheDocument();
+    expect(screen.queryByText("System")).not.toBeInTheDocument();
+    expect(screen.queryByText("Activity")).not.toBeInTheDocument();
   });
 });
 
@@ -280,7 +324,7 @@ describe("HomePage — cards follow the person's tabs", () => {
   it("a protocol manager sees only the Protocols card, and the summary is never asked for", async () => {
     setTokenMenuKeys(["admin-protocols"]);
     renderPage();
-    expect(await within(await findCard("Protocols")).findByText("1 active · 1 retired")).toBeInTheDocument();
+    expect(link(await findCard("Protocols"), "1 active")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "People" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Recent changes" })).not.toBeInTheDocument();
     expect(mockDb.dashboardCalls).toBe(0);
@@ -289,7 +333,7 @@ describe("HomePage — cards follow the person's tabs", () => {
   it("without the Protocols tab there is no Protocols card and no protocol call", async () => {
     setTokenMenuKeys(["admin-users", "admin-roles"]);
     renderPage();
-    await within(await findCard("People")).findByText("42 total");
+    await findCard("People");
     expect(screen.queryByRole("region", { name: "Protocols" })).not.toBeInTheDocument();
     expect(mockDb.protocolListCalls).toBe(0);
   });
