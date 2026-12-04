@@ -96,7 +96,7 @@ describe("HomePage — a Super Admin (every tab)", () => {
     const table = within(recent).getByRole("table", { name: "Recent changes" });
     expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
       "Action",
-      "User or role",
+      "Applies to",
       "Changed by",
       "Date & time",
     ]);

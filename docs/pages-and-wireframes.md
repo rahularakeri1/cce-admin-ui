@@ -30,7 +30,7 @@ OVERVIEW
 ACTIVITY
 ┌─ Recent changes ──────────────────────────────────────────────────────────────────┐
 │ ⚠ 1 failed change in the last 30 days                                    [Show]  │
-│ ACTION                USER OR ROLE        CHANGED BY   DATE & TIME                │
+│ ACTION                APPLIES TO          CHANGED BY   DATE & TIME                │
 │ Changed user's roles  mira.live           testadmin    04 Dec 2026, 09:58         │
 │                                                        17 minutes ago             │
 │ Created role          DATA_OPS            testadmin    03 Dec 2026, 10:00         │
@@ -72,7 +72,7 @@ bar.
   `checks`, but Home reads only `checks.database`, to word "the database can't be read" in the Roles tile and Recent changes.
 - **Recent changes.** The last 10 audit rows, as a table with four plainly named columns, in this order:
   **Action** (a readable sentence per action, e.g. `USER_ROLES_UPDATED` → "Changed user's roles", kept in
-  `lib/auditActions.ts`), **User or role** (`entityLabel`, linking to `/users/:id` or `/roles/:id`; the short id when there is
+  `lib/auditActions.ts`), **Applies to** (`entityLabel`, linking to `/users/:id` or `/roles/:id`; the short id when there is
   no label; no link for anything else), **Changed by** (`actorUsername`, or
   "System (script)" when empty) and **Date & time** (the full date and time, with how long ago under it).
   There is no full audit screen yet, so there is no "View all" link.

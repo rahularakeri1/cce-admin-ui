@@ -474,7 +474,7 @@ function RecentChangesPanel({ activity, databaseDown }: { activity: Dashboard["a
                 <thead className="bg-gray-50 text-xs uppercase text-gray-500">
                   <tr>
                     <th className={TH}>Action</th>
-                    <th className={TH}>User or role</th>
+                    <th className={TH}>Applies to</th>
                     <th className={TH}>Changed by</th>
                     <th className={TH}>Date &amp; time</th>
                   </tr>
