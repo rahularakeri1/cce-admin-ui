@@ -6,6 +6,84 @@ needs an actual design pass rather than guessing at layout.
 
 ---
 
+## `/` — Home (improve/home-dashboard)
+
+The page everyone lands on after sign-in. It answers three questions: what state the console is in, what needs attention,
+and what changed recently. It only reads; every action happens on the page a link leads to.
+
+```
+┌─ Home ──────────────────────────────────────────────── updated 10:15 [Refresh] ─┐
+│ People               │ Roles                    │ Protocols                     │
+│ 42 total             │ 6 console roles          │ 5 active · 2 retired          │
+│ 38 active            │ No members: L2_SUPPORT   │ ⚠ Two ACTIVE versions:        │
+│ 4 inactive           │ ⚠ Can't open the console:│   …/PlanDefinition/anc        │
+│ ⚠ Needs attention    │   DATA_OPS               │   1.0.0, 1.1.0                │
+│   2 invite expired   │   (no GET /admin/v1/me   │                               │
+│   1 email unverified │    rule — fix it)        │                               │
+├──────────────────────┴──────────────────────────┴───────────────────────────────┤
+│ System checks   ✓ Database   ⚠ Email not set — invitations can't be sent         │
+│                 ✓ Brute-force protection on                                      │
+├──────────────────────────────────────────────────────────────────────────────────┤
+│ Recent changes                                     ⚠ 1 failed change in 30 days │
+│ When        Who         What                Which                               │
+│ 09:58       testadmin   Changed roles       mira.live                           │
+│ yesterday   testadmin   Created role        DATA_OPS                            │
+└──────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Who sees what.** Home is not a tab from the token: it is shown to everyone who has at least one admin tab (a person
+  with none still gets "No access to the admin console"). Its cards follow the person's tabs:
+
+  | Card | Shown when the token holds | Data |
+  |---|---|---|
+  | People, Roles, System checks, Recent changes | `admin-users` (only `SUPER_ADMIN` can hold it) | `GET /admin/v1/dashboard`, one call |
+  | Protocols | `admin-protocols` | `cce-protocol-service` through the gateway, as on the Protocols tab |
+
+  So a `SUPER_ADMIN` sees every card, and a protocol manager sees only the Protocols card. The endpoint and every field:
+  [cce-admin-service api-reference.md § Home dashboard](../../cce-admin-service/docs/api-reference.md#home-dashboard).
+- **People.** Total, active, inactive, and one line per `attention` state that is not zero (same labels as the Users list:
+  Invitation pending, Invite expired, Password reset pending, Email not verified). Each number links to the Users list
+  already filtered: `/users?status=INACTIVE`, `/users?attention=INVITE_EXPIRED`, … When `people.capped` is true the total
+  reads "1000+" with a note that the counts cover the first 1000 people Keycloak returned.
+- **Roles.** The number of console roles; roles nobody holds (informational, each links to `/roles/:id`); and, as a
+  warning, roles that **can't open the console**: they hold an admin tab but no gateway rule for `GET /admin/v1/me`, so their
+  people see a tab and are then refused. Each links to the role's Permissions tab (`/roles/:id/permissions`) with the hint
+  "add `GET /admin/v1/me`".
+- **Protocols.** Reads the list once (`page=0&size=200`, newest first) and counts ACTIVE and RETIRED. A protocol **URL with
+  more than one ACTIVE version** is a warning (patients are enrolled on both); each version links to its detail page, where
+  it can be retired. With more than 200 protocols the counts say they cover the newest 200 of the total. If the protocol
+  service can't be reached, only this card says "Protocol service unavailable" with a Retry; a gateway `403` says the role
+  may not read protocols. The messages are the same as on the Protocols tab (`lib/protocolErrors.ts`).
+- **System checks.** Database (`UP` ✓ / `DOWN` ⚠), Email (`SET` ✓ / `NOT_SET` ⚠ "invitations and password emails can't be
+  sent" / `UNKNOWN`), Brute-force protection (`ON` ✓ / `OFF` ⚠ / `UNKNOWN`). `UNKNOWN` reads "couldn't be checked".
+- **Recent changes.** The last 10 audit rows: when (relative time, exact time on hover), who (`actorUsername`, or "a
+  script" when empty), what (a readable label per action, e.g. `USER_ROLES_UPDATED` → "Changed roles", kept in
+  `lib/auditActions.ts`), which (`entityLabel`, linking to `/users/:id` or `/roles/:id`; the short id when there is no label).
+  There is no full audit screen yet, so there is no "View all" link.
+- **Failed changes.** When `failedLast30Days` is above zero, a warning "⚠ N failed changes in the last 30 days" with
+  **Show** expands the list from `activity.failed` (at most 20; "showing 20 of N" when there are more):
+
+  ```
+  ⚠ 3 failed changes in the last 30 days  [Show ▾]
+    04 Dec 09:58  testadmin  Role change failed   mira.live   → Open person
+    03 Dec 14:10  testadmin  Creation failed      john.k      Account removed — [Create again]
+    02 Dec 11:02  testadmin  Deactivation failed  asha.r      → Open person
+  ```
+
+  The reason is shown on hover. When `personExists` is true the row links to `/users/:id` ("check this person — Keycloak may
+  not match what was asked"); when it is false (a failed creation, whose account was deleted again) it says "Account
+  removed" and links to **New user** (`/users/new`). A failed creation can't appear in a filtered Users list, because the
+  account no longer exists, so the list lives here.
+- **Partial data.** When the database could not be read, Recent changes and the "can't open the console" check say they
+  couldn't be loaded; the other cards still show.
+- **Errors.** `502 KEYCLOAK_SYNC_FAILED` shows one banner across the admin cards: "Keycloak can't be reached — people and
+  roles can't be shown right now"; the Protocols card still loads on its own. A `403` shows inline in the card area (F-04).
+  Any other error: "Couldn't load the summary" with Retry.
+- **Freshness.** Loaded when Home opens; **Refresh** reloads both the summary and the protocols. No automatic refresh.
+  "updated HH:MM" is the summary's `generatedAt`. Uploading or retiring a protocol elsewhere in the console refreshes the
+  Protocols card the next time Home is shown (they share the protocols query).
+- **Loading.** Each card shows its own placeholder until its data arrives; one slow source never blanks the others.
+
 ## `/users` — Users List (F-10)
 
 > **Users and Keycloak** (cce-admin-service's Keycloak-users change): the Users list replaces the **Last login** column with an **Attention** column, worked out from Keycloak by the admin service: **Invitation pending** (no password set yet, invite inside its 72 h window), **Invite expired**, **Password reset pending** (a reset email was sent and no new password chosen yet) and **Email not verified**, each with a one-click resend ("Resend invite" / "Resend reset" / "Resend verification" — the same reset endpoint). The detail page shows the same badge and, for an invitation, words the action "Resend invitation". Facility scope is stored as a Keycloak attribute (and on the access token). Permission changes apply after a gateway restart (gateway-service loads them at startup). People exist only in Keycloak, so a user's `id` is their Keycloak id, anyone created directly in Keycloak simply appears in the list (no import), and a system account is marked by the Keycloak attribute `cce_system`. The UI needed no code change for this. See `cce-admin-service/docs/design-keycloak-users.md`.
@@ -29,10 +107,15 @@ needs an actual design pass rather than guessing at layout.
   `POST /users/:id/reset-password` as the detail page; shows "Invitation sent" or the error inline).
   Activate/deactivate and role changes are *not* on the list — they need the detail page's room for confirms
   and errors. The wireframe's `[view][edit][⋯]` column is therefore just the name link.
-- Filters (`status`, `role`, `facility`, `q`) map directly to `GET /users` query params — server-side,
+- Filters (`status`, `role`, `facility`, `attention`, `q`) map directly to `GET /users` query params — server-side,
   not client-filtered. They are applied with an **Apply** button (and cleared with **Reset**), not live
   on every keystroke, so typing a search doesn't fire a request per character. `q` matches name,
   username or email, case-insensitively.
+- **Attention filter** (improve/home-dashboard): *Any*, *Invitation pending*, *Invite expired*, *Password reset pending*,
+  *Email not verified* → `attention=INVITE_PENDING` / `INVITE_EXPIRED` / `RESET_PENDING` / `EMAIL_UNVERIFIED`.
+- **Filters live in the address** (improve/home-dashboard): the page reads `status`, `roleId`, `facilityScope`, `attention`
+  and `q` from the URL when it opens, so Home's links (`/users?attention=INVITE_EXPIRED`) land on a filtered list. Apply and
+  Reset write the filters back to the URL, so the address always matches what is shown and Back works.
 - Row actions: **view** (→ `/users/:id`), **edit** (→ `/users/:id`), **activate/deactivate**
   (`PATCH /users/:id/status`, confirm dialog), **reset password**
   (`POST /users/:id/reset-password`, confirm dialog — "an email will be sent, no password shown
@@ -204,7 +287,7 @@ F-15 was a read-only **Menus** tab listing the pages each console can show. It w
 icons and order) is fixed in the consoles' code and changes only with a release, so a screen for it added nothing. What an
 admin needs is *which role has which pages*, and that is on the **Roles** list (the Menus column, above) and, to change it, on
 the role's **Menus tab**. `GET /menus` still exists: the role's Menus tab and the Roles list read the labels from it. An old
-`/menus` bookmark lands on the user's first allowed tab.
+`/menus` bookmark lands on Home.
 
 The page keys and their Keycloak roles are unchanged (`menu-<key>` on `cce-insights-ui` for Insights pages, on `cce-admin-ui` for
 the admin tabs), except that `admin-menus` no longer exists.
@@ -230,9 +313,10 @@ the admin tabs), except that `admin-menus` no longer exists.
   contain). A `SUPER_ADMIN` sees all three; anyone else only the tabs their roles carry. The order is always the fixed one,
   whatever order the token lists them in, and a key this build has no tab for is ignored. No call to the admin service:
   the sidebar works even when the admin service is down. Each link's accessible name is just its label.
-- **Landing.** After sign-in a user lands on their first allowed tab.
-- **Route guards.** A URL the user has no tab for redirects to their first allowed tab. A user with no admin tabs
-  at all sees a plain "No access to the admin console" screen (with its own Sign out button).
+- **Landing.** After sign-in a user lands on **Home** (`/`, improve/home-dashboard), shown first in the sidebar above the
+  tabs. Before Home existed they landed on their first allowed tab.
+- **Route guards.** A URL the user has no tab for redirects to Home. A user with no admin tabs
+  at all sees a plain "No access to the admin console" screen (with its own Sign out button), not Home.
 - **When a change shows.** A tab added to or taken from someone's role shows at their next token renewal: within about
   5 minutes, straight away when they come back to the browser tab (the console renews the token then, at most every
   30 s), or when they sign in again. No reload is needed; someone on a tab they just lost is moved to their first

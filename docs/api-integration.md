@@ -45,6 +45,11 @@ pages (`GET /menus`); a role's pages are `api/roles.ts`' `getRoleMenuKeys` / `re
 `{ "menuKeys": [...] }`). Nothing here calls `GET /me/menus`: the sidebar reads the login token
 ([architecture-overview.md §3](architecture-overview.md#3-application-architecture)).
 
+`api/dashboard.ts` (improve/home-dashboard) has one function, `getDashboard()` → `GET /dashboard`, typed after
+[api-reference.md § Home dashboard](../../cce-admin-service/docs/api-reference.md#home-dashboard). Its `null` parts (database
+not readable) and `UNKNOWN` checks are valid answers, not errors, so the types allow them. Home's Protocols card reuses
+`api/protocols.ts`' `listProtocols(0, 200)`; there is no new protocol call.
+
 Pagination responses keep the `pagination` block alongside `data`; list-endpoint functions return
 `{ items: T[]; pagination: PaginationMeta }` rather than unwrapping it away, since list hooks need
 `total`/`page`/`pageSize` for TanStack Table.
@@ -121,6 +126,10 @@ MSW handlers in `src/mocks/handlers.ts` mirror the examples in
 [api-reference.md](../../cce-admin-service/docs/api-reference.md) exactly, including error-code
 bodies — in particular a handler that returns `502 KEYCLOAK_SYNC_FAILED` on demand (toggleable per
 test) so the sync-failure UI path is exercised without a real Keycloak/gateway dependency.
+
+`GET /dashboard` has a handler that returns the example from api-reference.md, plus variants a test can switch on: the
+partial answer (database `DOWN`, `null` parts), `502 KEYCLOAK_SYNC_FAILED`, and `people.capped: true`. `GET /users` honours the
+`attention` filter in the handler, so Home's links can be followed in a test.
 
 The signed-in person's tabs are not an API call, so they are not in the handlers: tests set the token
 (`test-utils/token.ts` — `setTokenMenuKeys`, and `renewTokenWith` for a renewal). There is deliberately no
