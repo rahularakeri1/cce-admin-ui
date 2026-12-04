@@ -169,12 +169,16 @@ describe("HomePage — a Super Admin (every tab)", () => {
     expect(within(recent).queryByText(/failed change/)).not.toBeInTheDocument();
   });
 
-  it("counts protocols and links to the Protocols tab", async () => {
+  it("shows the protocol total with both counts, active and retired, linking to the Protocols tab", async () => {
+    mockDb.protocols.push(protocol(20, "http://openphc.org/PlanDefinition/pnc", "1.0.0", "ACTIVE"));
+    mockDb.protocols.push(protocol(21, "http://openphc.org/PlanDefinition/old", "1.0.0", "RETIRED"));
+    mockDb.protocols.push(protocol(22, "http://openphc.org/PlanDefinition/older", "1.0.0", "RETIRED"));
     renderPage();
     const protocols = await findCard("Protocols");
-    expect(link(protocols, "1 active")).toHaveAttribute("href", "/protocols");
-    expect(link(protocols, "1 active")).toHaveTextContent("1");
-    expect(within(protocols).getByText("1 retired")).toBeInTheDocument();
+    expect(link(protocols, "5 total")).toHaveTextContent("5"); // 2 seeded + 3 added
+    expect(link(protocols, "5 total")).toHaveAttribute("href", "/protocols");
+    expect(link(protocols, "2 active")).toHaveAttribute("href", "/protocols");
+    expect(link(protocols, "3 retired")).toHaveAttribute("href", "/protocols");
   });
 
   it("warns about a protocol with more than one ACTIVE version, linking to each version", async () => {
@@ -184,7 +188,7 @@ describe("HomePage — a Super Admin (every tab)", () => {
     const protocols = await findCard("Protocols");
     expect(within(protocols).getByText("2 ACTIVE versions of one protocol:")).toBeInTheDocument();
     expect(within(protocols).getByText("http://openphc.org/PlanDefinition/anc")).toBeInTheDocument();
-    const versions = within(protocols).getAllByRole("link").slice(1); // the first link is the big number
+    const versions = within(protocols).getAllByRole("link").slice(3); // the first three links are the total, active and retired
     expect(versions.map((a) => a.textContent)).toEqual(["1.2.0", "1.10.0"]); // in version order
     expect(versions[0]).toHaveAttribute("href", "/protocols/p-11");
   });

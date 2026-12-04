@@ -19,8 +19,8 @@ OVERVIEW
 ┌──────────────────────────┬──────────────────────────┬──────────────────────────────┐
 │ [people]            (i)  │ [shield]            (i)  │ [document]              (i)  │
 │ People                   │ Roles                    │ Protocols                    │
-│ 42                       │ 6                        │ 5                            │
-│ 38 active · 4 inactive   │ console roles            │ 2 retired                    │
+│ 42                       │ 6                        │ 7                            │
+│ 38 active · 4 inactive   │ console roles            │ 5 active · 2 retired         │
 │ ┌─ Needs attention ────┐ │ No members: L2_SUPPORT   │ ┌─ 2 ACTIVE versions of one ┐│
 │ │ 2 invite expired     │ │ ┌─ Can't open the ─────┐ │ │  protocol: …/anc          ││
 │ │ 1 email not verified │ │ │  console: DATA_OPS   │ │ │  1.0.0, 1.1.0             ││
@@ -67,7 +67,7 @@ cards with a header bar.
   warning, roles that **can't open the console**: they hold an admin tab but no gateway rule for `GET /admin/v1/me`, so their
   people see a tab and are then refused. Each links to the role's Permissions tab (`/roles/:id/permissions`) with the hint
   "add `GET /admin/v1/me`".
-- **Protocols.** Reads the list once (`page=0&size=200`, newest first) and counts ACTIVE and RETIRED. A protocol **URL with
+- **Protocols.** Reads the list once (`page=0&size=200`, newest first). The big number is the total the protocol service reports; under it, **N active · N retired** (the status names the Protocols tab uses), counted over what was read. A protocol **URL with
   more than one ACTIVE version** is a warning (patients are enrolled on both); each version links to its detail page, where
   it can be retired. With more than 200 protocols the counts say they cover the newest 200 of the total. If the protocol
   service can't be reached, only this card says "Protocol service unavailable" with a Retry; a gateway `403` says the role

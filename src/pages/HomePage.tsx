@@ -246,7 +246,7 @@ const PROTOCOLS_TILE = {
   icon: DocumentTextIcon,
   iconClass: "bg-emerald-50 text-emerald-600",
   title: "Protocols",
-  info: "Protocols loaded in the protocol service (the newest 200). More than one ACTIVE version of the same protocol means patients are enrolled on both; retire the one you don't want.",
+  info: "Protocols loaded in the protocol service: the total, and how many are active or retired (counted over the newest 200). More than one ACTIVE version of the same protocol means patients are enrolled on both; retire the one you don't want.",
 };
 
 /** Protocol URLs with more than one ACTIVE version: patients are enrolled on both. */
@@ -290,11 +290,21 @@ function ProtocolsTile() {
     <Tile
       {...PROTOCOLS_TILE}
       value={
-        <HoverLink to="/protocols" aria-label={`${active} active`}>
-          {active}
+        <HoverLink to="/protocols" aria-label={`${page.total} total`}>
+          {page.total}
         </HoverLink>
       }
-      context={<>{retired} retired</>}
+      context={
+        <>
+          <HoverLink to="/protocols" className="font-semibold text-green-600">
+            {active} active
+          </HoverLink>
+          <span className="text-gray-400"> · </span>
+          <HoverLink to="/protocols" className="font-semibold text-gray-500">
+            {retired} retired
+          </HoverLink>
+        </>
+      }
     >
       {page.total > page.items.length && (
         <p className="text-xs text-gray-500">
