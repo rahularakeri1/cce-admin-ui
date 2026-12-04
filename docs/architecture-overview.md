@@ -64,6 +64,7 @@ is a deliberate hardening choice, not an oversight; don't carry the insights-ui 
 ```
 main.tsx (initAuth() runs and resolves BEFORE render — F-01)
 └── App.tsx (sidebar from the login token's menu keys + header from GET /me — improve/keycloak-menus phase 4)
+    ├── /                → HomePage             (improve/home-dashboard: GET /dashboard + protocols, cards by tab)
     ├── /users           → UsersListPage        (F-10)
     ├── /users/new       → UserFormPage (create) (F-11)
     ├── /users/:id       → UserFormPage (edit)    (F-11)
@@ -110,9 +111,12 @@ copy of the client (e.g. `cce-admin-ui-menus`) still reads the menus held on `cc
 
 - renders them as the sidebar, always in the fixed order above (never the token's order), each with its icon; a key this
   build has no tab for (an Insights page, a tab from a later release) is ignored;
-- renders a route only for tabs the user has; any other URL (and `/`) redirects to the first allowed tab, which is
-  the landing page;
-- shows a **"no access"** screen (with Sign out) when the token holds no tab.
+- renders a route only for tabs the user has; any other URL redirects to **Home** (`/`), the landing page
+  (improve/home-dashboard; before it, the first allowed tab was the landing page);
+- puts **Home** first in the sidebar, above the tabs, for anyone with at least one tab. Home is not in the fixed tab
+  list and has no menu key: it is not given or taken away in Keycloak, and its cards follow the tabs the person holds
+  (see [pages-and-wireframes.md § Home](pages-and-wireframes.md#--home-improvehome-dashboard));
+- shows a **"no access"** screen (with Sign out) when the token holds no tab — no Home either.
 
 There is no loading or error state for the sidebar: the token is there before anything renders (F-01), and the sidebar
 works even when the admin service is down (only the header's profile, from `GET /me`, then says it could not load).
@@ -224,6 +228,9 @@ wording rather than reusing the first.
 ['roles', roleId, 'permissions']
 ['menus']
 ['me']
+['dashboard']                          // Home: GET /dashboard (improve/home-dashboard)
+['protocols', 'list', 0, 200]          // Home's Protocols card: the same key shape as the Protocols tab,
+                                       // so an upload or retire (which invalidates ['protocols']) refreshes it too
 ```
 
 A role's Menus and Permissions tabs are **separate query keys** (not one combined "role detail"
@@ -235,6 +242,7 @@ so their caches should invalidate independently too.
 
 ```tsx
 <Routes>
+  <Route path="/" element={<HomePage />} />
   <Route path="/users" element={<UsersListPage />} />
   <Route path="/users/new" element={<UserFormPage mode="create" />} />
   <Route path="/users/:id" element={<UserFormPage mode="edit" />} />
@@ -243,9 +251,9 @@ so their caches should invalidate independently too.
 </Routes>
 ```
 
-Sidebar: built from the menu keys in the login token — **Users**, **Roles**, **Protocols** for a
-`SUPER_ADMIN`, only the tabs a role carries for anyone else (see §3). There is no `/menus` route: an old bookmark to the
-removed Menus screen lands on the first allowed tab. What a user can actually *do* on a screen they reach is still governed by
+Sidebar: **Home** first (improve/home-dashboard), then the menu keys in the login token — **Users**, **Roles**,
+**Protocols** for a `SUPER_ADMIN`, only the tabs a role carries for anyone else (see §3). `/` is Home, and any URL the person
+has no tab for lands there. There is no `/menus` route: an old bookmark to the removed Menus screen lands on Home. What a user can actually *do* on a screen they reach is still governed by
 `api_permissions`, surfaced as inline `403`s.
 
 ## 8. Deployment
