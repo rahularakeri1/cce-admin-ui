@@ -47,7 +47,7 @@ pages (`GET /menus`); a role's pages are `api/roles.ts`' `getRoleMenuKeys` / `re
 
 `api/dashboard.ts` (improve/home-dashboard) has one function, `getDashboard()` → `GET /dashboard`, typed after
 [api-reference.md § Home dashboard](../../cce-admin-service/docs/api-reference.md#home-dashboard). Its `null` parts (database
-not readable) and `UNKNOWN` checks are valid answers, not errors, so the types allow them. Home's Protocols card reuses
+not readable) are a valid answer, not an error, so the types allow them. Home reads only `checks.database` (to say why a part couldn't be loaded); the email and brute-force checks are typed but not shown. Home's Protocols card reuses
 `api/protocols.ts`' `listProtocols(0, 200)`; there is no new protocol call.
 
 Pagination responses keep the `pagination` block alongside `data`; list-endpoint functions return

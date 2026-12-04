@@ -34,7 +34,8 @@ describe("App shell — sidebar from the login token", () => {
     setTokenMenuKeys(["admin-protocols", "admin-users", "admin-roles"]);
     renderApp();
     expect(await within(sidebar()).findByRole("link", { name: "Users" })).toBeInTheDocument();
-    expect(linkNames()).toEqual(["Users", "Roles", "Protocols"]);
+    expect(linkNames()).toEqual(["Home", "Users", "Roles", "Protocols"]);
+    expect(within(sidebar()).getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
     expect(within(sidebar()).getByRole("link", { name: "Users" })).toHaveAttribute("href", "/users");
     expect(within(sidebar()).getByRole("link", { name: "Roles" })).toHaveAttribute("href", "/roles");
     expect(within(sidebar()).getByRole("link", { name: "Protocols" })).toHaveAttribute("href", "/protocols");
@@ -60,14 +61,14 @@ describe("App shell — sidebar from the login token", () => {
     );
     renderApp();
     expect(await screen.findByText(/Could not load your profile/)).toBeInTheDocument();
-    expect(linkNames()).toEqual(["Users", "Roles", "Protocols"]);
+    expect(linkNames()).toEqual(["Home", "Users", "Roles", "Protocols"]);
   });
 
-  it("shows only the tabs the token carries — a Protocols-only user sees just Protocols", async () => {
+  it("shows only the tabs the token carries — a Protocols-only user sees Home and Protocols", async () => {
     setTokenMenuKeys(["admin-protocols"]);
     renderApp("/protocols");
     await within(sidebar()).findByRole("link", { name: "Protocols" });
-    expect(linkNames()).toEqual(["Protocols"]);
+    expect(linkNames()).toEqual(["Home", "Protocols"]);
     expect(screen.getByRole("heading", { name: "Protocols" })).toBeInTheDocument();
   });
 
@@ -77,24 +78,24 @@ describe("App shell — sidebar from the login token", () => {
       realm_access: { roles: ["menu-admin-roles"] },
     };
     keycloak.tokenParsed.resource_access!["cce-insights-ui"] = { roles: ["menu-admin-users", "menu-dashboard"] };
-    renderApp("/");
+    renderApp("/admin-future");
     await within(sidebar()).findByRole("link", { name: "Protocols" });
-    expect(linkNames()).toEqual(["Protocols"]);
-    await waitFor(() => expect(location()).toBe("/protocols")); // no redirect loop onto an unknown tab
+    expect(linkNames()).toEqual(["Home", "Protocols"]);
+    await waitFor(() => expect(location()).toBe("/")); // no redirect loop onto an unknown tab
   });
 
-  it("redirects a path the user may not open to their first allowed tab", async () => {
+  it("redirects a path the user may not open to Home", async () => {
     setTokenMenuKeys(["admin-protocols"]);
     renderApp("/users");
-    expect(await screen.findByRole("heading", { name: "Protocols" })).toBeInTheDocument();
-    expect(location()).toBe("/protocols");
+    expect(await screen.findByRole("heading", { name: "Home" })).toBeInTheDocument();
+    expect(location()).toBe("/");
   });
 
   it("redirects a forbidden sub-page too (a user detail URL typed by hand)", async () => {
     setTokenMenuKeys(["admin-protocols"]);
     renderApp("/users/new");
-    await screen.findByRole("heading", { name: "Protocols" });
-    expect(location()).toBe("/protocols");
+    await screen.findByRole("heading", { name: "Home" });
+    expect(location()).toBe("/");
   });
 
   it("a user with the Protocols tab can open its sub-pages (upload, detail)", async () => {
@@ -107,13 +108,13 @@ describe("App shell — sidebar from the login token", () => {
   it("a user WITHOUT the Protocols tab is redirected away from a protocol URL typed by hand", async () => {
     setTokenMenuKeys(["admin-roles"]);
     renderApp("/protocols/p-1");
-    await waitFor(() => expect(location()).toBe("/roles"));
-    expect(mockDb.protocolListCalls).toBe(0);
+    await waitFor(() => expect(location()).toBe("/"));
+    expect(mockDb.protocolListCalls).toBe(0); // and Home has no Protocols card for them
   });
 
-  it("there is no Menus tab any more: an old /menus bookmark lands on the first allowed tab", async () => {
+  it("there is no Menus tab any more: an old /menus bookmark lands on Home", async () => {
     renderApp("/menus");
-    await waitFor(() => expect(location()).toBe("/users"));
+    await waitFor(() => expect(location()).toBe("/"));
     expect(linkNames()).not.toContain("Menus");
   });
 
@@ -121,7 +122,7 @@ describe("App shell — sidebar from the login token", () => {
     renderApp("/users");
     const users = await within(sidebar()).findByRole("link", { name: "Users" });
 
-    for (const name of ["Users", "Roles", "Protocols"]) {
+    for (const name of ["Home", "Users", "Roles", "Protocols"]) {
       const link = within(sidebar()).getByRole("link", { name });
       expect(link.querySelector("svg"), name).not.toBeNull();
       expect(link.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
@@ -129,10 +130,18 @@ describe("App shell — sidebar from the login token", () => {
     expect(users).toHaveAccessibleName("Users");
   });
 
-  it("uses the first allowed tab as the landing page", async () => {
+  it("uses Home as the landing page, for any set of tabs", async () => {
     setTokenMenuKeys(["admin-protocols", "admin-roles"]);
     renderApp("/");
-    await waitFor(() => expect(location()).toBe("/roles"));
+    expect(await screen.findByRole("heading", { name: "Home" })).toBeInTheDocument();
+    expect(location()).toBe("/");
+  });
+
+  it("marks Home as the current page only on /, not on every page", async () => {
+    renderApp("/users");
+    await screen.findByRole("heading", { name: "Users" });
+    expect(within(sidebar()).getByRole("link", { name: "Home" })).not.toHaveAttribute("aria-current");
+    expect(within(sidebar()).getByRole("link", { name: "Users" })).toHaveAttribute("aria-current", "page");
   });
 
   it("keeps a user on a tab they are allowed to open", async () => {
@@ -157,9 +166,9 @@ describe("App shell — sidebar from the login token", () => {
 
     renewTokenWith(["admin-protocols"]); // a Super Admin took the other tabs from this user's role
 
-    expect(await screen.findByRole("heading", { name: "Protocols" })).toBeInTheDocument();
-    expect(linkNames()).toEqual(["Protocols"]);
-    expect(location()).toBe("/protocols");
+    expect(await screen.findByRole("heading", { name: "Home" })).toBeInTheDocument();
+    expect(linkNames()).toEqual(["Home", "Protocols"]);
+    expect(location()).toBe("/");
   });
 
   it("a renewed token that adds a tab shows it", async () => {
@@ -171,7 +180,7 @@ describe("App shell — sidebar from the login token", () => {
     renewTokenWith(["admin-protocols", "admin-roles"]);
 
     expect(await within(sidebar()).findByRole("link", { name: "Roles" })).toBeInTheDocument();
-    expect(linkNames()).toEqual(["Roles", "Protocols"]);
+    expect(linkNames()).toEqual(["Home", "Roles", "Protocols"]);
   });
 
   it("a renewed token with no tabs left shows the 'no access' screen", async () => {
