@@ -1,7 +1,14 @@
-import { useState, type ComponentType, type ReactNode, type SVGProps } from "react";
+import { Fragment, useState, type ComponentType, type ReactNode, type SVGProps } from "react";
 import { Link } from "react-router-dom";
 import { format, formatDistanceToNow } from "date-fns";
-import { ClockIcon, DocumentTextIcon, ExclamationTriangleIcon, ShieldCheckIcon, UsersIcon } from "@heroicons/react/24/outline";
+import {
+  ClockIcon,
+  DocumentTextIcon,
+  ExclamationTriangleIcon,
+  InformationCircleIcon,
+  ShieldCheckIcon,
+  UsersIcon,
+} from "@heroicons/react/24/outline";
 import { ApiError } from "../api/client";
 import type { Attention } from "../api/users";
 import type { Dashboard, FailedChange, RecentChange } from "../api/dashboard";
@@ -36,12 +43,35 @@ function HoverLink({ to, className = "", ...rest }: { to: string; className?: st
   return <Link to={to} className={`hover:underline ${className}`} {...rest} />;
 }
 
-/** An amber note inside a tile: something to look at. */
-function Callout({ children }: { children: ReactNode }) {
+/** The one look every warning on Home shares: amber box, amber icon, dark amber text. */
+const WARN_BOX = "rounded-lg border border-amber-200 bg-amber-50 text-amber-900";
+
+/**
+ * A note inside a tile, always built the same way: an icon and a bold title, then one line per item (links), then an
+ * optional small hint saying what it means or what to do. "warning" (amber) is something to act on; "info" (grey) is
+ * only good to know.
+ */
+function Notice({
+  tone = "warning",
+  title,
+  hint,
+  children,
+}: {
+  tone?: "warning" | "info";
+  title: ReactNode;
+  hint?: ReactNode;
+  children?: ReactNode;
+}) {
+  const warning = tone === "warning";
+  const Icon = warning ? ExclamationTriangleIcon : InformationCircleIcon;
   return (
-    <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-      <ExclamationTriangleIcon aria-hidden="true" className="mt-0.5 h-4 w-4 flex-none" />
-      <div>{children}</div>
+    <div className={`flex gap-2.5 px-3 py-2.5 text-sm ${warning ? WARN_BOX : "rounded-lg border border-gray-200 bg-gray-50 text-gray-800"}`}>
+      <Icon aria-hidden="true" className={`mt-0.5 h-4 w-4 flex-none ${warning ? "text-amber-600" : "text-gray-400"}`} />
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold">{title}</p>
+        {children && <ul className="mt-1 space-y-0.5">{children}</ul>}
+        {hint && <p className={`mt-2 text-xs leading-snug ${warning ? "text-amber-800" : "text-gray-500"}`}>{hint}</p>}
+      </div>
     </div>
   );
 }
@@ -49,14 +79,12 @@ function Callout({ children }: { children: ReactNode }) {
 /** Inline warning text (no box), for the failed-changes line. */
 function Warning({ children }: { children: ReactNode }) {
   return (
-    <div className="flex items-start gap-1.5 text-sm text-amber-800">
-      <ExclamationTriangleIcon aria-hidden="true" className="mt-0.5 h-4 w-4 flex-none" />
+    <div className="flex items-start gap-2.5 text-sm font-semibold">
+      <ExclamationTriangleIcon aria-hidden="true" className="mt-0.5 h-4 w-4 flex-none text-amber-600" />
       <div>{children}</div>
     </div>
   );
 }
-
-// ---- Tiles ---------------------------------------------------------------------------------------------------------------
 
 interface TileProps {
   icon: IconType;
@@ -70,16 +98,18 @@ interface TileProps {
   value: ReactNode;
   /** One line under the number. */
   context?: ReactNode;
-  /** Warnings and notes under the context. */
+  /** A small grey remark under the context. */
+  note?: ReactNode;
+  /** Notices under the context (a few `Notice`s). The last one grows to the tile's bottom, so the boxes end level across tiles. */
   children?: ReactNode;
   /** Which way the ⓘ tooltip opens: "right" for the last tile, so it doesn't run past the page edge. */
   tipAlign?: "left" | "right";
 }
 
-function Tile({ icon: Icon, iconClass, title, info, loading = false, value, context, children, tipAlign = "left" }: TileProps) {
+function Tile({ icon: Icon, iconClass, title, info, loading = false, value, context, note, children, tipAlign = "left" }: TileProps) {
   const dash = loading || value === null;
   return (
-    <section aria-label={title} aria-busy={loading} className="flex flex-col py-4 lg:py-5">
+    <section aria-label={title} aria-busy={loading} className="flex h-full flex-col py-4 lg:py-5">
       <span className={`flex h-12 w-12 items-center justify-center rounded-xl ${iconClass}`}>
         <Icon aria-hidden="true" className="h-6 w-6" />
       </span>
@@ -88,8 +118,9 @@ function Tile({ icon: Icon, iconClass, title, info, loading = false, value, cont
         <InfoTip text={info} label={title} align={tipAlign} />
       </div>
       <p className={`mt-1.5 text-5xl font-bold tabular-nums ${dash ? "text-gray-300" : "text-gray-900"}`}>{dash ? "—" : value}</p>
-      <div className="mt-2 min-h-[18px] text-sm text-gray-500">{loading ? null : context}</div>
-      {!loading && children && <div className="mt-3 space-y-2">{children}</div>}
+      <div className="mt-2 min-h-[20px] text-sm text-gray-500">{loading ? null : context}</div>
+      {!loading && note && <p className="mt-1 text-xs text-gray-500">{note}</p>}
+      {!loading && children && <div className="mt-4 flex flex-1 flex-col gap-3 [&>*:last-child]:flex-1">{children}</div>}
     </section>
   );
 }
@@ -167,23 +198,18 @@ function UsersTile({ people, tipAlign }: { people: Dashboard["people"]; tipAlign
           </HoverLink>
         </>
       }
+      note={people.capped ? "The counts cover the first 1000 users Keycloak returned; there are more." : undefined}
     >
       {needing.length > 0 && (
-        <Callout>
-          <p className="font-medium">Needs attention</p>
-          <ul className="mt-1 space-y-0.5">
-            {needing.map((a) => (
-              <li key={a}>
-                <HoverLink to={`/users?attention=${a}`} className="text-blue-700">
-                  {people.attention[a]} {ATTENTION[a].label.toLowerCase()}
-                </HoverLink>
-              </li>
-            ))}
-          </ul>
-        </Callout>
-      )}
-      {people.capped && (
-        <p className="text-xs text-gray-500">The counts cover the first 1000 users Keycloak returned; there are more.</p>
+        <Notice title="Needs attention" hint="Select a line to see those users.">
+          {needing.map((a) => (
+            <li key={a}>
+              <HoverLink to={`/users?attention=${a}`} className="text-blue-700">
+                {people.attention[a]} {ATTENTION[a].label.toLowerCase()}
+              </HoverLink>
+            </li>
+          ))}
+        </Notice>
       )}
     </Tile>
   );
@@ -210,40 +236,38 @@ function RolesTile({ roles, tipAlign }: { roles: Dashboard["roles"]; tipAlign?: 
       }
       context={roles.total === 1 ? "console role" : "console roles"}
     >
+      {roles.missingConsoleRule === null ? (
+        <Notice tone="info" title="Console access not checked" hint="The database can't be read, so the console-access check couldn't be run." />
+      ) : (
+        roles.missingConsoleRule.length > 0 && (
+          <Notice
+            title="Can't open the console"
+            hint={
+              <>
+                Their users are refused at sign-in. Add <code>GET /admin/v1/me</code> on the role's Permissions tab.
+              </>
+            }
+          >
+            {roles.missingConsoleRule.map((r) => (
+              <li key={r.id}>
+                <HoverLink to={`/roles/${r.id}/permissions`} title={r.displayName} className="font-mono text-blue-700">
+                  {r.name}
+                </HoverLink>
+              </li>
+            ))}
+          </Notice>
+        )
+      )}
       {roles.withoutMembers.length > 0 && (
-        <p className="text-sm text-gray-600">
-          No members:{" "}
-          {roles.withoutMembers.map((r, i) => (
-            <span key={r.id}>
-              {i > 0 && ", "}
+        <Notice tone="info" title="No members" hint="Nobody holds these roles yet.">
+          {roles.withoutMembers.map((r) => (
+            <li key={r.id}>
               <HoverLink to={`/roles/${r.id}`} title={r.displayName} className="font-mono text-blue-700">
                 {r.name}
               </HoverLink>
-            </span>
+            </li>
           ))}
-        </p>
-      )}
-      {roles.missingConsoleRule === null ? (
-        <p className="text-sm text-gray-500">The console-access check couldn't be run: the database can't be read.</p>
-      ) : (
-        roles.missingConsoleRule.length > 0 && (
-          <Callout>
-            <p className="font-medium">Can't open the console</p>
-            <ul className="mt-1 space-y-0.5">
-              {roles.missingConsoleRule.map((r) => (
-                <li key={r.id}>
-                  <HoverLink to={`/roles/${r.id}/permissions`} title={r.displayName} className="font-mono text-blue-700">
-                    {r.name}
-                  </HoverLink>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-1 text-xs text-amber-700">
-              These roles have an admin tab but no permission for <code>GET /admin/v1/me</code>, so their users are refused — add
-              it on the role's Permissions tab.
-            </p>
-          </Callout>
-        )
+        </Notice>
       )}
     </Tile>
   );
@@ -257,6 +281,20 @@ const PROTOCOLS_TILE = {
   title: "Protocols",
   info: "Protocols loaded in the protocol service: the total, and how many are active or retired (counted over the newest 200). More than one ACTIVE version of the same protocol means patients are enrolled on both; retire the one you don't want.",
 };
+
+/** A URL that may wrap after any "/", so a long one breaks between its parts and not in the middle of a word. */
+function breakableUrl(url: string): ReactNode {
+  return url.split("/").map((part, i) => (
+    <Fragment key={i}>
+      {i > 0 && (
+        <>
+          /<wbr />
+        </>
+      )}
+      {part}
+    </Fragment>
+  ));
+}
 
 /** Protocol URLs with more than one ACTIVE version: patients are enrolled on both. */
 function duplicateActive(items: ProtocolDefinition[]): [string, ProtocolDefinition[]][] {
@@ -315,17 +353,20 @@ function ProtocolsTile({ tipAlign }: { tipAlign?: "left" | "right" }) {
           </HoverLink>
         </>
       }
+      note={
+        page.total > page.items.length
+          ? `Counts cover the newest ${HOME_PROTOCOL_PAGE_SIZE} of ${page.total} protocols.`
+          : undefined
+      }
     >
-      {page.total > page.items.length && (
-        <p className="text-xs text-gray-500">
-          Counts cover the newest {HOME_PROTOCOL_PAGE_SIZE} of {page.total} protocols.
-        </p>
-      )}
       {duplicateActive(page.items).map(([url, versions]) => (
-        <Callout key={url}>
-          <p className="font-medium">{versions.length} ACTIVE versions of one protocol:</p>
-          <p className="break-all font-mono text-xs">{url}</p>
-          <p className="mt-0.5">
+        <Notice
+          key={url}
+          title={`${versions.length} active versions of one protocol`}
+          hint="Patients are enrolled on each. Retire the one you don't want."
+        >
+          <li className="break-words font-mono text-xs">{breakableUrl(url)}</li>
+          <li>
             {versions.map((v, i) => (
               <span key={v.id}>
                 {i > 0 && ", "}
@@ -334,9 +375,8 @@ function ProtocolsTile({ tipAlign }: { tipAlign?: "left" | "right" }) {
                 </HoverLink>
               </span>
             ))}
-          </p>
-          <p className="mt-0.5 text-xs text-amber-700">Patients are enrolled on each — retire the one you don't want.</p>
-        </Callout>
+          </li>
+        </Notice>
       ))}
     </Tile>
   );
@@ -415,7 +455,7 @@ function FailedChanges({ activity }: { activity: Dashboard["activity"] }) {
   if (count === 0) return null;
   const listed = activity.failed ?? [];
   return (
-    <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+    <div className={`mb-4 px-3 py-2.5 ${WARN_BOX}`}>
       <div className="flex items-center justify-between gap-3">
         <Warning>
           {count} failed {count === 1 ? "change" : "changes"} in the last 30 days

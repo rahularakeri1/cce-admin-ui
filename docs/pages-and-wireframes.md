@@ -21,10 +21,17 @@ OVERVIEW
 │ Users (i)                │ Roles (i)                │ Protocols (i)                │
 │ 42                       │ 6                        │ 7                            │
 │ 38 active · 4 inactive   │ console roles            │ 5 active · 2 retired         │
-│ ┌─ Needs attention ────┐ │ No members: L2_SUPPORT   │ ┌─ 2 ACTIVE versions of one ┐│
-│ │ 2 invite expired     │ │ ┌─ Can't open the ─────┐ │ │  protocol: …/anc          ││
-│ │ 1 email not verified │ │ │  console: DATA_OPS   │ │ │  1.0.0, 1.1.0             ││
-│ └──────────────────────┘ │ └──────────────────────┘ │ └───────────────────────────┘│
+│ ┌──────────────────────┐ │ ┌──────────────────────┐ │ ┌──────────────────────────┐ │
+│ │ ⚠ Needs attention    │ │ │ ⚠ Can't open the     │ │ │ ⚠ 2 active versions of   │ │
+│ │   2 invite expired   │ │ │   console            │ │ │   one protocol           │ │
+│ │   1 email not        │ │ │   DATA_OPS           │ │ │   …/PlanDefinition/anc   │ │
+│ │     verified         │ │ │   Their users are    │ │ │   1.0.0, 1.1.0           │ │
+│ │   Select a line …    │ │ │   refused at sign-in…│ │ │   Patients are enrolled  │ │
+│ │                      │ │ └──────────────────────┘ │ │   on each. Retire the …  │ │
+│ │                      │ │ ┌──────────────────────┐ │ │                          │ │
+│ │                      │ │ │ ⓘ No members         │ │ │                          │ │
+│ │                      │ │ │   L2_SUPPORT         │ │ │                          │ │
+│ └──────────────────────┘ │ └──────────────────────┘ │ └──────────────────────────┘ │
 └──────────────────────────┴──────────────────────────┴──────────────────────────────┘
 
 ACTIVITY
@@ -55,14 +62,22 @@ bar.
 
   So a `SUPER_ADMIN` sees every card, and a protocol manager sees only the Protocols card. The endpoint and every field:
   [cce-admin-service api-reference.md § Home dashboard](../../cce-admin-service/docs/api-reference.md#home-dashboard).
+- **Notices look the same everywhere.** Every note under a tile is one component: an icon and a bold title, then one line per
+  item (each a link), then a small hint saying what it means or what to do. An **amber ⚠** note is something to act on
+  (Needs attention, Can't open the console, N active versions of one protocol, and the failed-changes bar in Activity share its
+  colours); a **grey ⓘ** note is only good to know (No members). Warnings come before notes, so the first box starts at the same
+  height in every tile, and the last box in a tile grows to the tile's bottom so the boxes end level. A long URL wraps after a "/",
+  never inside a word. Small grey remarks that aren't notices (the 1000 cap, "counts cover the newest 200") sit right under the
+  count line.
 - **Users.** Total (the big number), active and inactive (the context line), and one line per `attention` state that is not zero (same labels as the Users list:
   Invitation pending, Invite expired, Password reset pending, Email not verified). Each number links to the Users list
   already filtered: `/users?status=INACTIVE`, `/users?attention=INVITE_EXPIRED`, … When `people.capped` is true the total
   reads "1000+" with a note that the counts cover the first 1000 users Keycloak returned.
 - **Roles.** The number of console roles; roles nobody holds (informational, each links to `/roles/:id`); and, as a
   warning, roles that **can't open the console**: they hold an admin tab but no gateway rule for `GET /admin/v1/me`, so their
-  users see a tab and are then refused. Each links to the role's Permissions tab (`/roles/:id/permissions`) with the hint
-  "add `GET /admin/v1/me`".
+  users see a tab and are then refused. Each links to the role's Permissions tab (`/roles/:id/permissions`); the hint reads
+  "Their users are refused at sign-in. Add `GET /admin/v1/me` on the role's Permissions tab." The warning comes first and the
+  "No members" note under it.
 - **Protocols.** Reads the list once (`page=0&size=200`, newest first). The big number is the total the protocol service reports; under it, **N active · N retired** (the status names the Protocols tab uses), counted over what was read. A protocol **URL with
   more than one ACTIVE version** is a warning (patients are enrolled on both); each version links to its detail page, where
   it can be retired. With more than 200 protocols the counts say they cover the newest 200 of the total. If the protocol

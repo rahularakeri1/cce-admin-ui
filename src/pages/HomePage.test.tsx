@@ -77,6 +77,26 @@ describe("HomePage — a Super Admin (every tab)", () => {
     expect(within(roles).getByText("GET /admin/v1/me")).toBeInTheDocument();
   });
 
+  it("builds every note under a tile the same way — title, items, hint — with the warning above the 'No members' note", async () => {
+    renderPage();
+    const roles = await findCard("Roles");
+    const warning = within(roles).getByText("Can't open the console");
+    const note = within(roles).getByText("No members");
+    expect(warning.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // warning first
+    for (const title of [warning, note]) {
+      const box = title.parentElement!; // the box: its bold title, a list of links, a small hint
+      expect(title).toHaveClass("font-semibold");
+      expect(box.querySelector("ul")).not.toBeNull();
+      expect(box.querySelector("p.text-xs")).not.toBeNull();
+    }
+    // the same anatomy in the Users tile
+    const users = await findCard("Users");
+    const attention = within(users).getByText("Needs attention");
+    expect(attention).toHaveClass("font-semibold");
+    expect(attention.parentElement!.querySelector("ul")).not.toBeNull();
+    expect(within(users).getByText("Select a line to see those users.")).toBeInTheDocument();
+  });
+
   it("shows no console-access warning when every role with an admin tab has its rule", async () => {
     mockDb.dashboard.roles.missingConsoleRule = [];
     renderPage();
@@ -189,7 +209,7 @@ describe("HomePage — a Super Admin (every tab)", () => {
     mockDb.protocols.push(protocol(11, "http://openphc.org/PlanDefinition/anc", "1.2.0", "ACTIVE"));
     renderPage();
     const protocols = await findCard("Protocols");
-    expect(within(protocols).getByText("2 ACTIVE versions of one protocol:")).toBeInTheDocument();
+    expect(within(protocols).getByText("2 active versions of one protocol")).toBeInTheDocument();
     expect(within(protocols).getByText("http://openphc.org/PlanDefinition/anc")).toBeInTheDocument();
     const versions = within(protocols).getAllByRole("link").slice(3); // the first three links are the total, active and retired
     expect(versions.map((a) => a.textContent)).toEqual(["1.2.0", "1.10.0"]); // in version order
