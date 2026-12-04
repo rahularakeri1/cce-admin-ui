@@ -84,6 +84,107 @@ const seedProtocols = (): MockProtocol[] => [
   mockProtocol(2, "http://openphc.org/PlanDefinition/anc", "2.1.0", "RETIRED", "2026-10-02T08:00:00Z"),
 ];
 
+/**
+ * GET /dashboard: the example in cce-admin-service docs/api-reference.md § Home dashboard, with concrete ids. Tests change
+ * `mockDb.dashboard` for their own numbers, or switch `mockDb.dashboardVariant`.
+ */
+export function sampleDashboard() {
+  return {
+    generatedAt: "2026-12-04T10:15:00Z",
+    people: {
+      total: 42,
+      active: 38,
+      inactive: 4,
+      attention: { INVITE_PENDING: 1, INVITE_EXPIRED: 2, RESET_PENDING: 0, EMAIL_UNVERIFIED: 1 },
+      capped: false,
+    },
+    roles: {
+      total: 6,
+      withoutMembers: [{ id: "r-l2", name: "L2_SUPPORT", displayName: "L2 support" }],
+      missingConsoleRule: [{ id: "r-dataops", name: "DATA_OPS", displayName: "Data operations" }] as
+        | { id: string; name: string; displayName: string }[]
+        | null,
+    },
+    checks: { database: "UP", email: "SET", bruteForceProtection: "ON" } as {
+      database: "UP" | "DOWN";
+      email: "SET" | "NOT_SET" | "UNKNOWN";
+      bruteForceProtection: "ON" | "OFF" | "UNKNOWN";
+    },
+    activity: {
+      recent: [
+        {
+          id: "a-1",
+          createdAt: "2026-12-04T09:58:12Z",
+          actorUsername: "testadmin" as string | null,
+          action: "USER_ROLES_UPDATED",
+          entityType: "USER",
+          entityId: "u-mira",
+          entityLabel: "mira.live" as string | null,
+        },
+      ] as
+        | {
+            id: string;
+            createdAt: string;
+            actorUsername: string | null;
+            action: string;
+            entityType: string;
+            entityId: string;
+            entityLabel: string | null;
+          }[]
+        | null,
+      failed: [
+        {
+          id: "f-1",
+          createdAt: "2026-12-03T14:10:05Z",
+          actorUsername: "testadmin" as string | null,
+          action: "USER_PROVISIONING_FAILED",
+          entityId: "kc-gone",
+          username: "john.k" as string | null,
+          operation: "creation" as string | null,
+          reason: "Keycloak could not assign the roles" as string | null,
+          personExists: false,
+        },
+      ] as
+        | {
+            id: string;
+            createdAt: string;
+            actorUsername: string | null;
+            action: string;
+            entityId: string;
+            username: string | null;
+            operation: string | null;
+            reason: string | null;
+            personExists: boolean;
+          }[]
+        | null,
+      failedLast30Days: 1 as number | null,
+    },
+  };
+}
+
+export type MockDashboard = ReturnType<typeof sampleDashboard>;
+
+/**
+ * - `example`: mockDb.dashboard as it is;
+ * - `partial`: the database could not be read (checks.database DOWN, the database parts null);
+ * - `capped`: Keycloak returned its read limit of people;
+ * - `keycloakDown`: 502 KEYCLOAK_SYNC_FAILED.
+ */
+export type DashboardVariant = "example" | "partial" | "capped" | "keycloakDown";
+
+function dashboardAnswer(base: MockDashboard, variant: DashboardVariant): MockDashboard {
+  if (variant === "partial") {
+    return {
+      ...base,
+      roles: { ...base.roles, missingConsoleRule: null },
+      checks: { ...base.checks, database: "DOWN" },
+      activity: { recent: null, failed: null, failedLast30Days: null },
+    };
+  }
+  if (variant === "capped") return { ...base, people: { ...base.people, total: 1000, capped: true } };
+  return base;
+}
+
 const seedRoles = () => [
   {
     id: "r-1",
@@ -132,6 +233,9 @@ export const mockDb = {
   protocolListCalls: 0,
   // The next protocol call answers with this instead, once — a staged gateway 403, 5xx, etc.
   protocolFailNext: null as { status: number; body: unknown } | null,
+  dashboard: sampleDashboard(),
+  dashboardVariant: "example" as DashboardVariant,
+  dashboardCalls: 0,
 };
 
 export function resetMockDb() {
@@ -161,6 +265,9 @@ export function resetMockDb() {
   mockDb.protocolUploadCalls = 0;
   mockDb.protocolListCalls = 0;
   mockDb.protocolFailNext = null;
+  mockDb.dashboard = sampleDashboard();
+  mockDb.dashboardVariant = "example";
+  mockDb.dashboardCalls = 0;
   syncState.permissionsSyncShouldFail = false;
   syncState.createUserEmailShouldFail = false;
   syncState.createUserKeycloakShouldFail = false;
@@ -259,6 +366,18 @@ export const handlers = [
     }),
   ),
 
+  // Home's summary (improve/home-dashboard).
+  http.get(`${BASE}/dashboard`, () => {
+    mockDb.dashboardCalls += 1;
+    if (mockDb.dashboardVariant === "keycloakDown") {
+      return HttpResponse.json(
+        { error: { code: "KEYCLOAK_SYNC_FAILED", message: "Keycloak reading users failed" } },
+        { status: 502 },
+      );
+    }
+    return HttpResponse.json({ data: dashboardAnswer(mockDb.dashboard, mockDb.dashboardVariant) });
+  }),
+
   // No GET /me/menus: this console draws its tabs from the login token. Any call to it fails the request (unhandled).
 
   // Mirrors GET /users: filters + server-side paging, newest first.
@@ -268,6 +387,7 @@ export const handlers = [
     const status = url.searchParams.get("status");
     const roleId = url.searchParams.get("roleId");
     const facility = url.searchParams.get("facilityScope")?.toLowerCase();
+    const attention = url.searchParams.get("attention")?.toUpperCase();
     const page = Number(url.searchParams.get("page") ?? 0);
     const pageSize = Number(url.searchParams.get("pageSize") ?? 20);
     const roleName = roleId ? mockDb.roles.find((r) => r.id === roleId)?.name : undefined;
@@ -276,6 +396,7 @@ export const handlers = [
       .filter((u) => !status || u.status === status.toUpperCase())
       .filter((u) => !roleId || (roleName !== undefined && u.roles.includes(roleName)))
       .filter((u) => !facility || (u.facilityScope ?? "").toLowerCase() === facility)
+      .filter((u) => !attention || u.attention === attention)
       .filter(
         (u) => !q || [u.username, u.email, u.firstName, u.lastName].some((f) => (f ?? "").toLowerCase().includes(q)),
       )

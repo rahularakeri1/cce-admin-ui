@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
 import { Navigate, NavLink, Route, Routes } from "react-router-dom";
+import { HomeIcon } from "@heroicons/react/24/outline";
 import { useMe } from "./hooks/useMe";
 import { useAdminMenus } from "./hooks/useAdminMenus";
 import { logout } from "./auth/keycloak";
 import { ApiError } from "./api/client";
 import type { AdminTab } from "./lib/adminTabs";
+import HomePage from "./pages/HomePage";
 import RolesListPage from "./pages/RolesListPage";
 import UserCreatePage from "./pages/UserCreatePage";
 import UserDetailPage from "./pages/UserDetailPage";
@@ -15,8 +17,9 @@ import ProtocolsListPage from "./pages/ProtocolsListPage";
 import ProtocolDetailPage from "./pages/ProtocolDetailPage";
 import ProtocolUploadPage from "./pages/ProtocolUploadPage";
 
-// The sidebar is the fixed tab list in lib/adminTabs.ts, filtered by the menu keys in the signed-in person's login
-// token (hooks/useAdminMenus.ts) — no call to the admin service. See docs/architecture-overview.md §3.
+// The sidebar is Home, then the fixed tab list in lib/adminTabs.ts filtered by the menu keys in the signed-in person's
+// login token (hooks/useAdminMenus.ts) — no call to the admin service. See docs/architecture-overview.md §3. Home is not a
+// tab: it has no menu key, everyone with at least one tab gets it, and its cards follow their tabs.
 
 function NoAccess() {
   return (
@@ -40,6 +43,7 @@ function AdminRoutes({ tabs }: { tabs: AdminTab[] }) {
   const has = (key: string) => tabs.some((t) => t.key === key);
   return (
     <Routes>
+      <Route path="/" element={<HomePage />} />
       {has("admin-users") && (
         <>
           <Route path="/users" element={<UsersListPage />} />
@@ -63,16 +67,17 @@ function AdminRoutes({ tabs }: { tabs: AdminTab[] }) {
           <Route path="/protocols/:id" element={<ProtocolDetailPage />} />
         </>
       )}
-      {/* Anything the user may not open (and "/") lands on their first allowed tab, never on a forbidden one. */}
-      <Route path="*" element={<Navigate to={tabs[0].path} replace />} />
+      {/* Anything the user may not open lands on Home, never on a forbidden page. */}
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 }
 
 export default function App() {
   const { data: me, isLoading, error } = useMe();
-  // Fixed order from lib/adminTabs.ts, so the first one is the landing page.
+  // Fixed order from lib/adminTabs.ts. The landing page is Home (/).
   const tabs = useAdminMenus();
+  const sidebar = tabs.length > 0 ? [{ key: "home", label: "Home", path: "/", icon: HomeIcon }, ...tabs] : [];
   const body: ReactNode = tabs.length > 0 ? <AdminRoutes tabs={tabs} /> : <NoAccess />;
 
   return (
@@ -80,10 +85,11 @@ export default function App() {
       <nav className="w-56 flex-none border-r border-gray-200 bg-white p-4" aria-label="Admin tabs">
         <div className="mb-6 text-lg font-bold text-gray-900">CCE Admin</div>
         <ul className="space-y-1">
-          {tabs.map((item) => (
+          {sidebar.map((item) => (
             <li key={item.key}>
               <NavLink
                 to={item.path}
+                end={item.path === "/"}
                 className={({ isActive }) =>
                   `flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium ${
                     isActive ? "bg-blue-50 text-blue-700" : "text-gray-700 hover:bg-gray-100"
