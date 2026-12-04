@@ -84,29 +84,6 @@ describe("HomePage — a Super Admin (every tab)", () => {
     expect(within(roles).queryByText("Can't open the console")).not.toBeInTheDocument();
   });
 
-  it("shows the system checks: all fine", async () => {
-    renderPage();
-    const checks = await findCard("System checks");
-    expect(within(checks).getByText("Database")).toBeInTheDocument();
-    expect(within(checks).getByText("Email server set")).toBeInTheDocument();
-    expect(within(checks).getByText("Brute-force protection on")).toBeInTheDocument();
-  });
-
-  it("explains a missing email server, brute-force protection off, and checks that couldn't be made", async () => {
-    mockDb.dashboard.checks = { database: "UP", email: "NOT_SET", bruteForceProtection: "OFF" };
-    const { unmount } = renderPage();
-    let checks = await findCard("System checks");
-    expect(within(checks).getByText(/Email not set — invitations and password emails can't be sent/)).toBeInTheDocument();
-    expect(within(checks).getByText(/Brute-force protection off/)).toBeInTheDocument();
-    unmount();
-
-    mockDb.dashboard.checks = { database: "UP", email: "UNKNOWN", bruteForceProtection: "UNKNOWN" };
-    renderPage();
-    checks = await findCard("System checks");
-    expect(within(checks).getByText("Email couldn't be checked")).toBeInTheDocument();
-    expect(within(checks).getByText("Brute-force protection couldn't be checked")).toBeInTheDocument();
-  });
-
   it("lists the recent changes: when, who, a readable action, and a link to the person or role", async () => {
     mockDb.dashboard.activity.recent = [
       { id: "a-1", createdAt: new Date().toISOString(), actorUsername: "testadmin", action: "USER_ROLES_UPDATED", entityType: "USER", entityId: "u-mira", entityLabel: "mira.live" },
@@ -226,7 +203,7 @@ describe("HomePage — a Super Admin (every tab)", () => {
     expect(link(await findCard("People"), "42 total")).toBeInTheDocument();
     expect(within(card("Roles")).getByText(/console-access check couldn't be run/)).toBeInTheDocument();
     expect(within(card("Roles")).getByRole("link", { name: "L2_SUPPORT" })).toBeInTheDocument();
-    expect(within(card("System checks")).getByText(/Database can't be read/)).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "System checks" })).not.toBeInTheDocument(); // the row is gone
     expect(within(card("Recent changes")).getByText(/Recent changes couldn't be loaded/)).toBeInTheDocument();
   });
 
@@ -285,12 +262,15 @@ describe("HomePage — a Super Admin (every tab)", () => {
 });
 
 describe("HomePage — layout (follows the Insights dashboard)", () => {
-  it("has a page description and the Overview / System / Activity sections", async () => {
+  it("has a page description and the Overview and Activity sections (no system-checks row)", async () => {
     renderPage();
     expect(screen.getByRole("heading", { name: "Home" })).toBeInTheDocument();
     expect(screen.getByText(/what needs attention, and what changed recently/)).toBeInTheDocument();
     await findCard("Recent changes");
-    for (const label of ["Overview", "System", "Activity"]) expect(screen.getByText(label)).toBeInTheDocument();
+    for (const label of ["Overview", "Activity"]) expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.queryByText("System")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "System checks" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Brute-force|Email server|Email not set/)).not.toBeInTheDocument();
   });
 
   it("shows each tile as a dash, marked busy, until its data arrives — then the big number", async () => {
@@ -316,7 +296,7 @@ describe("HomePage — layout (follows the Insights dashboard)", () => {
 
   it("puts each ⓘ right beside the title it explains, not in the card's corner", async () => {
     renderPage();
-    for (const name of ["People", "Roles", "Protocols", "System checks", "Recent changes"]) {
+    for (const name of ["People", "Roles", "Protocols", "Recent changes"]) {
       const region = await findCard(name);
       const title = within(region).getByRole("heading", { name });
       const tip = within(region).queryByRole("button", { name: `About ${name}` });
@@ -352,7 +332,6 @@ describe("HomePage — layout (follows the Insights dashboard)", () => {
     renderPage();
     await findCard("Protocols");
     expect(screen.getByText("Overview")).toBeInTheDocument();
-    expect(screen.queryByText("System")).not.toBeInTheDocument();
     expect(screen.queryByText("Activity")).not.toBeInTheDocument();
   });
 });

@@ -1,16 +1,7 @@
 import { useState, type ComponentType, type ReactNode, type SVGProps } from "react";
 import { Link } from "react-router-dom";
 import { format, formatDistanceToNow } from "date-fns";
-import {
-  CheckCircleIcon,
-  ClockIcon,
-  DocumentTextIcon,
-  ExclamationTriangleIcon,
-  QuestionMarkCircleIcon,
-  ShieldCheckIcon,
-  UsersIcon,
-  XCircleIcon,
-} from "@heroicons/react/24/outline";
+import { ClockIcon, DocumentTextIcon, ExclamationTriangleIcon, ShieldCheckIcon, UsersIcon } from "@heroicons/react/24/outline";
 import { ApiError } from "../api/client";
 import type { Attention } from "../api/users";
 import type { Dashboard, FailedChange, RecentChange } from "../api/dashboard";
@@ -25,7 +16,8 @@ import { classifyProtocolError } from "../lib/protocolErrors";
 
 // Home (docs/pages-and-wireframes.md § Home): what state the console is in, what needs attention, what changed. It only
 // reads; every action happens on the page a link leads to. Its cards follow the person's tabs: the summary needs
-// admin-users (SUPER_ADMIN only), the Protocols card needs admin-protocols.
+// admin-users (SUPER_ADMIN only), the Protocols card needs admin-protocols. There is no system-checks row: the dashboard
+// still carries `checks`, but Home reads only `checks.database`, to say why a part couldn't be loaded.
 //
 // The look follows the Insights console's Dashboard: a page header with a description, small uppercase section labels, and
 // one rounded card of three-column tiles (tinted icon chip, ⓘ tooltip, big number, one context line).
@@ -120,7 +112,7 @@ function TileCard({ tiles }: { tiles: ((tipAlign: "left" | "right") => ReactNode
   );
 }
 
-/** A card with a header bar, for the wide parts (system checks, recent changes). */
+/** A card with a header bar, for the wide part (recent changes). */
 function Panel({ title, subtitle, info, icon: Icon, children }: { title: string; subtitle?: string; info?: string; icon: IconType; children: ReactNode }) {
   return (
     <section aria-label={title} className="rounded-xl border border-gray-200 bg-white shadow-sm">
@@ -346,53 +338,6 @@ function ProtocolsTile({ tipAlign }: { tipAlign?: "left" | "right" }) {
   );
 }
 
-// ---- System checks -----------------------------------------------------------------------------------------------------
-
-type CheckState = "ok" | "warn" | "unknown";
-
-const CHECK_STYLE: Record<CheckState, { box: string; icon: IconType }> = {
-  ok: { box: "bg-green-50 text-green-700", icon: CheckCircleIcon },
-  warn: { box: "bg-amber-50 text-amber-800", icon: XCircleIcon },
-  unknown: { box: "bg-gray-100 text-gray-600", icon: QuestionMarkCircleIcon },
-};
-
-function Check({ state, children }: { state: CheckState; children: ReactNode }) {
-  const { box, icon: Icon } = CHECK_STYLE[state];
-  return (
-    <li className={`flex items-start gap-2 rounded-lg px-3 py-2 text-sm font-medium ${box}`}>
-      <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 flex-none" />
-      <span>{children}</span>
-    </li>
-  );
-}
-
-function SystemChecksPanel({ checks }: { checks: Dashboard["checks"] }) {
-  return (
-    <Panel
-      title="System checks"
-      subtitle="What the console depends on to work"
-      info="Email: without a mail server in the realm, invitations and password emails can't be sent. Brute-force protection locks an account after repeated wrong passwords."
-      icon={CheckCircleIcon}
-    >
-      <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {checks.database === "UP" ? (
-          <Check state="ok">Database</Check>
-        ) : (
-          <Check state="warn">Database can't be read — recent changes can't be shown</Check>
-        )}
-        {checks.email === "SET" && <Check state="ok">Email server set</Check>}
-        {checks.email === "NOT_SET" && <Check state="warn">Email not set — invitations and password emails can't be sent</Check>}
-        {checks.email === "UNKNOWN" && <Check state="unknown">Email couldn't be checked</Check>}
-        {checks.bruteForceProtection === "ON" && <Check state="ok">Brute-force protection on</Check>}
-        {checks.bruteForceProtection === "OFF" && (
-          <Check state="warn">Brute-force protection off — repeated wrong passwords don't lock an account</Check>
-        )}
-        {checks.bruteForceProtection === "UNKNOWN" && <Check state="unknown">Brute-force protection couldn't be checked</Check>}
-      </ul>
-    </Panel>
-  );
-}
-
 // ---- Recent changes ----------------------------------------------------------------------------------------------------
 
 function entityPath(entityType: string, entityId: string): string | null {
@@ -607,14 +552,6 @@ export default function HomePage() {
 
       {showSummary && (data || loading) && (
         <>
-          <SectionLabel>System</SectionLabel>
-          {data ? (
-            <SystemChecksPanel checks={data.checks} />
-          ) : (
-            <Panel title="System checks" icon={CheckCircleIcon}>
-              <p className="text-sm text-gray-400">Loading…</p>
-            </Panel>
-          )}
           <SectionLabel>Activity</SectionLabel>
           {data ? (
             <RecentChangesPanel activity={data.activity} databaseDown={databaseDown} />

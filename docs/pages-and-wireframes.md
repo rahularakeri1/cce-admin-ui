@@ -27,12 +27,6 @@ OVERVIEW
 │ └──────────────────────┘ │ └──────────────────────┘ │ └───────────────────────────┘│
 └──────────────────────────┴──────────────────────────┴──────────────────────────────┘
 
-SYSTEM
-┌─ System checks (i) ───────────────────────────────────────────────────────────────┐
-│ ✓ Database      ✗ Email not set — invitations and password emails can't be sent  │
-│ ✓ Brute-force protection on                                                       │
-└───────────────────────────────────────────────────────────────────────────────────┘
-
 ACTIVITY
 ┌─ Recent changes ──────────────────────────────────────────────────────────────────┐
 │ ⚠ 1 failed change in the last 30 days                                    [Show]  │
@@ -43,18 +37,18 @@ ACTIVITY
 ```
 
 **Look.** Home follows the Insights console's Dashboard so the two read as one product: a page header with a one-line
-description, small uppercase section labels (*Overview*, *System*, *Activity*), and one rounded card of tiles split by
+description, small uppercase section labels (*Overview*, *Activity*), and one rounded card of tiles split by
 hairlines. Each tile has a tinted icon chip, a title with an ⓘ right beside it (not in the card's corner) whose tooltip says
 how the figure is worked out, a big number (itself the link to the page that lists it) and one context line; warnings sit under the context in an amber box. A tile that is still
-loading shows a dash, and a protocol manager's Overview has just the Protocols tile. System checks and Recent changes are
-cards with a header bar.
+loading shows a dash, and a protocol manager's Overview has just the Protocols tile. Recent changes is a card with a header
+bar.
 
 - **Who sees what.** Home is not a tab from the token: it is shown to everyone who has at least one admin tab (a person
   with none still gets "No access to the admin console"). Its cards follow the person's tabs:
 
   | Card | Shown when the token holds | Data |
   |---|---|---|
-  | People, Roles, System checks, Recent changes | `admin-users` (only `SUPER_ADMIN` can hold it) | `GET /admin/v1/dashboard`, one call |
+  | People, Roles, Recent changes | `admin-users` (only `SUPER_ADMIN` can hold it) | `GET /admin/v1/dashboard`, one call |
   | Protocols | `admin-protocols` | `cce-protocol-service` through the gateway, as on the Protocols tab |
 
   So a `SUPER_ADMIN` sees every card, and a protocol manager sees only the Protocols card. The endpoint and every field:
@@ -72,8 +66,8 @@ cards with a header bar.
   it can be retired. With more than 200 protocols the counts say they cover the newest 200 of the total. If the protocol
   service can't be reached, only this card says "Protocol service unavailable" with a Retry; a gateway `403` says the role
   may not read protocols. The messages are the same as on the Protocols tab (`lib/protocolErrors.ts`).
-- **System checks.** Database (`UP` ✓ / `DOWN` ⚠), Email (`SET` ✓ / `NOT_SET` ⚠ "invitations and password emails can't be
-  sent" / `UNKNOWN`), Brute-force protection (`ON` ✓ / `OFF` ⚠ / `UNKNOWN`). `UNKNOWN` reads "couldn't be checked".
+- **No system-checks row.** Home does not show the database, email-server or brute-force checks. `GET /dashboard` still returns
+  `checks`, but Home reads only `checks.database`, to word "the database can't be read" in the Roles tile and Recent changes.
 - **Recent changes.** The last 10 audit rows: when (relative time, exact time on hover), who (`actorUsername`, or "a
   script" when empty), what (a readable label per action, e.g. `USER_ROLES_UPDATED` → "Changed roles", kept in
   `lib/auditActions.ts`), which (`entityLabel`, linking to `/users/:id` or `/roles/:id`; the short id when there is no label).
