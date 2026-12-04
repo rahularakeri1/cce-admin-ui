@@ -17,8 +17,8 @@ The state of the console, what needs attention, and what changed recently
 
 OVERVIEW
 ┌──────────────────────────┬──────────────────────────┬──────────────────────────────┐
-│ [people]            (i)  │ [shield]            (i)  │ [document]              (i)  │
-│ People                   │ Roles                    │ Protocols                    │
+│ [people]                 │ [shield]                 │ [document]                   │
+│ People (i)               │ Roles (i)                │ Protocols (i)                │
 │ 42                       │ 6                        │ 7                            │
 │ 38 active · 4 inactive   │ console roles            │ 5 active · 2 retired         │
 │ ┌─ Needs attention ────┐ │ No members: L2_SUPPORT   │ ┌─ 2 ACTIVE versions of one ┐│
@@ -28,7 +28,7 @@ OVERVIEW
 └──────────────────────────┴──────────────────────────┴──────────────────────────────┘
 
 SYSTEM
-┌─ System checks ──────────────────────────────────────────────────────────── (i) ─┐
+┌─ System checks (i) ───────────────────────────────────────────────────────────────┐
 │ ✓ Database      ✗ Email not set — invitations and password emails can't be sent  │
 │ ✓ Brute-force protection on                                                       │
 └───────────────────────────────────────────────────────────────────────────────────┘
@@ -44,8 +44,8 @@ ACTIVITY
 
 **Look.** Home follows the Insights console's Dashboard so the two read as one product: a page header with a one-line
 description, small uppercase section labels (*Overview*, *System*, *Activity*), and one rounded card of tiles split by
-hairlines. Each tile has a tinted icon chip, an ⓘ tooltip that says how the figure is worked out, a big number (itself the
-link to the page that lists it) and one context line; warnings sit under the context in an amber box. A tile that is still
+hairlines. Each tile has a tinted icon chip, a title with an ⓘ right beside it (not in the card's corner) whose tooltip says
+how the figure is worked out, a big number (itself the link to the page that lists it) and one context line; warnings sit under the context in an amber box. A tile that is still
 loading shows a dash, and a protocol manager's Overview has just the Protocols tile. System checks and Recent changes are
 cards with a header bar.
 

@@ -80,19 +80,21 @@ interface TileProps {
   context?: ReactNode;
   /** Warnings and notes under the context. */
   children?: ReactNode;
+  /** Which way the ⓘ tooltip opens: "right" for the last tile, so it doesn't run past the page edge. */
+  tipAlign?: "left" | "right";
 }
 
-function Tile({ icon: Icon, iconClass, title, info, loading = false, value, context, children }: TileProps) {
+function Tile({ icon: Icon, iconClass, title, info, loading = false, value, context, children, tipAlign = "left" }: TileProps) {
   const dash = loading || value === null;
   return (
     <section aria-label={title} aria-busy={loading} className="flex flex-col py-4 lg:py-5">
-      <div className="flex items-start justify-between pr-1">
-        <span className={`flex h-12 w-12 items-center justify-center rounded-xl ${iconClass}`}>
-          <Icon aria-hidden="true" className="h-6 w-6" />
-        </span>
-        <InfoTip text={info} label={title} />
+      <span className={`flex h-12 w-12 items-center justify-center rounded-xl ${iconClass}`}>
+        <Icon aria-hidden="true" className="h-6 w-6" />
+      </span>
+      <div className="mt-4 flex items-center gap-1.5">
+        <h2 className="text-base font-semibold text-gray-600">{title}</h2>
+        <InfoTip text={info} label={title} align={tipAlign} />
       </div>
-      <h2 className="mt-4 text-base font-semibold text-gray-600">{title}</h2>
       <p className={`mt-1.5 text-5xl font-bold tabular-nums ${dash ? "text-gray-300" : "text-gray-900"}`}>{dash ? "—" : value}</p>
       <div className="mt-2 min-h-[18px] text-sm text-gray-500">{loading ? null : context}</div>
       {!loading && children && <div className="mt-3 space-y-2">{children}</div>}
@@ -103,13 +105,14 @@ function Tile({ icon: Icon, iconClass, title, info, loading = false, value, cont
 const TILE_COLUMNS: Record<number, string> = { 1: "lg:grid-cols-1", 2: "lg:grid-cols-2", 3: "lg:grid-cols-3" };
 
 /** The tiles in one rounded card, split by hairlines, like the Insights dashboard's indicator card. */
-function TileCard({ tiles }: { tiles: ReactNode[] }) {
+function TileCard({ tiles }: { tiles: ((tipAlign: "left" | "right") => ReactNode)[] }) {
   return (
     <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
       <div className={`grid grid-cols-1 ${TILE_COLUMNS[Math.min(tiles.length, 3)]}`}>
         {tiles.map((tile, i) => (
           <div key={i} className={i > 0 ? "border-t border-gray-100 lg:border-l lg:border-t-0 lg:pl-6" : ""}>
-            {tile}
+            {/* The last of several tiles is at the page's right edge: its tooltip opens leftwards. */}
+            {tile(i > 0 && i === tiles.length - 1 ? "right" : "left")}
           </div>
         ))}
       </div>
@@ -121,15 +124,15 @@ function TileCard({ tiles }: { tiles: ReactNode[] }) {
 function Panel({ title, subtitle, info, icon: Icon, children }: { title: string; subtitle?: string; info?: string; icon: IconType; children: ReactNode }) {
   return (
     <section aria-label={title} className="rounded-xl border border-gray-200 bg-white shadow-sm">
-      <div className="flex items-center justify-between border-b border-gray-100 px-5 py-3">
-        <div className="flex items-center gap-2.5">
-          <Icon aria-hidden="true" className="h-5 w-5 text-gray-400" />
-          <div>
+      <div className="flex items-center gap-2.5 border-b border-gray-100 px-5 py-3">
+        <Icon aria-hidden="true" className="h-5 w-5 text-gray-400" />
+        <div>
+          <div className="flex items-center gap-1.5">
             <h2 className="text-sm font-semibold text-gray-700">{title}</h2>
-            {subtitle && <p className="text-xs text-gray-500">{subtitle}</p>}
+            {info && <InfoTip text={info} label={title} />}
           </div>
+          {subtitle && <p className="text-xs text-gray-500">{subtitle}</p>}
         </div>
-        {info && <InfoTip text={info} label={title} />}
       </div>
       <div className="p-5">{children}</div>
     </section>
@@ -138,15 +141,20 @@ function Panel({ title, subtitle, info, icon: Icon, children }: { title: string;
 
 // ---- People ------------------------------------------------------------------------------------------------------------
 
-function PeopleTile({ people }: { people: Dashboard["people"] }) {
+const PEOPLE_TILE = {
+  icon: UsersIcon,
+  iconClass: "bg-sky-50 text-sky-600",
+  title: "People",
+  info: "Everyone Keycloak returns for this console (up to 1000). Active people can sign in. 'Needs attention' lists people whose invitation, password reset or email verification hasn't been completed.",
+};
+
+function PeopleTile({ people, tipAlign }: { people: Dashboard["people"]; tipAlign?: "left" | "right" }) {
   const needing = ATTENTION_ORDER.filter((a) => people.attention[a] > 0);
   const total = people.capped ? "1000+" : String(people.total);
   return (
     <Tile
-      icon={UsersIcon}
-      iconClass="bg-sky-50 text-sky-600"
-      title="People"
-      info="Everyone Keycloak returns for this console (up to 1000). Active people can sign in. 'Needs attention' lists people whose invitation, password reset or email verification hasn't been completed."
+      {...PEOPLE_TILE}
+      tipAlign={tipAlign}
       value={
         <HoverLink to="/users" aria-label={`${total} total`}>
           {total}
@@ -187,13 +195,18 @@ function PeopleTile({ people }: { people: Dashboard["people"] }) {
 
 // ---- Roles -------------------------------------------------------------------------------------------------------------
 
-function RolesTile({ roles }: { roles: Dashboard["roles"] }) {
+const ROLES_TILE = {
+  icon: ShieldCheckIcon,
+  iconClass: "bg-violet-50 text-violet-600",
+  title: "Roles",
+  info: "Console roles. 'Can't open the console' means a role has an admin tab but no gateway permission for GET /admin/v1/me, so the people holding it are refused at the first call.",
+};
+
+function RolesTile({ roles, tipAlign }: { roles: Dashboard["roles"]; tipAlign?: "left" | "right" }) {
   return (
     <Tile
-      icon={ShieldCheckIcon}
-      iconClass="bg-violet-50 text-violet-600"
-      title="Roles"
-      info="Console roles. 'Can't open the console' means a role has an admin tab but no gateway permission for GET /admin/v1/me, so the people holding it are refused at the first call."
+      {...ROLES_TILE}
+      tipAlign={tipAlign}
       value={
         <HoverLink to="/roles" aria-label={`${roles.total} console ${roles.total === 1 ? "role" : "roles"}`}>
           {roles.total}
@@ -261,13 +274,13 @@ function duplicateActive(items: ProtocolDefinition[]): [string, ProtocolDefiniti
     .map(([url, versions]) => [url, [...versions].sort((a, b) => a.version.localeCompare(b.version, undefined, { numeric: true }))]);
 }
 
-function ProtocolsTile() {
+function ProtocolsTile({ tipAlign }: { tipAlign?: "left" | "right" }) {
   const protocols = useHomeProtocols(true);
-  if (protocols.isLoading) return <Tile {...PROTOCOLS_TILE} loading value={null} />;
+  if (protocols.isLoading) return <Tile {...PROTOCOLS_TILE} tipAlign={tipAlign} loading value={null} />;
   if (protocols.error) {
     const failure = classifyProtocolError(protocols.error, "load");
     return (
-      <Tile {...PROTOCOLS_TILE} value={null}>
+      <Tile {...PROTOCOLS_TILE} tipAlign={tipAlign} value={null}>
         <p role="alert" className="text-sm text-red-700">
           {failure.message}
         </p>
@@ -289,6 +302,7 @@ function ProtocolsTile() {
   return (
     <Tile
       {...PROTOCOLS_TILE}
+      tipAlign={tipAlign}
       value={
         <HoverLink to="/protocols" aria-label={`${page.total} total`}>
           {page.total}
@@ -546,15 +560,17 @@ export default function HomePage() {
     if (showProtocols) void protocols.refetch();
   }
 
-  const tiles: ReactNode[] = [];
-  if (showSummary && data) tiles.push(<PeopleTile people={data.people} />, <RolesTile roles={data.roles} />);
+  const tiles: ((tipAlign: "left" | "right") => ReactNode)[] = [];
+  if (showSummary && data) {
+    tiles.push((a) => <PeopleTile people={data.people} tipAlign={a} />, (a) => <RolesTile roles={data.roles} tipAlign={a} />);
+  }
   if (showSummary && !data && loading) {
     tiles.push(
-      <Tile icon={UsersIcon} iconClass="bg-sky-50 text-sky-600" title="People" info="" loading value={null} />,
-      <Tile icon={ShieldCheckIcon} iconClass="bg-violet-50 text-violet-600" title="Roles" info="" loading value={null} />,
+      (a) => <Tile {...PEOPLE_TILE} tipAlign={a} loading value={null} />,
+      (a) => <Tile {...ROLES_TILE} tipAlign={a} loading value={null} />,
     );
   }
-  if (showProtocols) tiles.push(<ProtocolsTile />);
+  if (showProtocols) tiles.push((a) => <ProtocolsTile tipAlign={a} />);
 
   return (
     <div>

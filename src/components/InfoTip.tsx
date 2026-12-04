@@ -3,10 +3,11 @@ import { InformationCircleIcon } from "@heroicons/react/20/solid";
 
 /**
  * A small ⓘ with a tooltip: how a Home figure is worked out. Same look as the Insights console's dashboard tiles, and it
- * also opens on keyboard focus (Escape closes it), which the hover-only Insights one doesn't. Anchored to the right so the
- * tooltip opens inward and doesn't run past the card edge.
+ * also opens on keyboard focus (Escape closes it), which the hover-only Insights one doesn't. It sits right beside the title
+ * it explains. `align` says which way the tooltip opens from the icon: "left" (the default) starts at the icon and runs right,
+ * "right" ends at the icon and runs left, for an icon near the right edge of the page.
  */
-export function InfoTip({ text, label }: { text: string; label: string }) {
+export function InfoTip({ text, label, align = "left" }: { text: string; label: string; align?: "left" | "right" }) {
   const [open, setOpen] = useState(false);
   return (
     <span className="relative inline-flex" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
@@ -26,7 +27,7 @@ export function InfoTip({ text, label }: { text: string; label: string }) {
       {open && (
         <span
           role="tooltip"
-          className="absolute right-0 top-full z-30 mt-1 w-60 rounded-lg border border-gray-200 bg-gray-800 px-3 py-2 text-xs font-normal leading-snug text-white shadow-lg"
+          className={`absolute ${align === "right" ? "right-0" : "left-0"} top-full z-30 mt-1 w-56 rounded-lg border border-gray-200 bg-gray-800 px-3 py-2 text-xs font-normal leading-snug text-white shadow-lg`}
         >
           {text}
         </span>

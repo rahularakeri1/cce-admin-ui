@@ -314,6 +314,39 @@ describe("HomePage — layout (follows the Insights dashboard)", () => {
     expect(within(roles).getByRole("tooltip")).toHaveTextContent(/no gateway permission for GET \/admin\/v1\/me/);
   });
 
+  it("puts each ⓘ right beside the title it explains, not in the card's corner", async () => {
+    renderPage();
+    for (const name of ["People", "Roles", "Protocols", "System checks", "Recent changes"]) {
+      const region = await findCard(name);
+      const title = within(region).getByRole("heading", { name });
+      const tip = within(region).queryByRole("button", { name: `About ${name}` });
+      if (name === "Recent changes") {
+        expect(tip, name).not.toBeInTheDocument(); // nothing to explain there
+      } else {
+        expect(title.parentElement, name).toContainElement(tip); // the same row as the title
+      }
+    }
+  });
+
+  it("opens the last tile's tooltip leftwards so it doesn't run past the page edge, and the others rightwards", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await findCard("Protocols");
+    await user.hover(within(card("People")).getByRole("button", { name: "About People" }));
+    expect(within(card("People")).getByRole("tooltip")).toHaveClass("left-0");
+    await user.hover(within(card("Protocols")).getByRole("button", { name: "About Protocols" }));
+    expect(within(card("Protocols")).getByRole("tooltip")).toHaveClass("right-0");
+  });
+
+  it("keeps a lone tile's tooltip opening rightwards (a protocol manager has only the Protocols tile)", async () => {
+    setTokenMenuKeys(["admin-protocols"]);
+    const user = userEvent.setup();
+    renderPage();
+    await findCard("Protocols");
+    await user.hover(within(card("Protocols")).getByRole("button", { name: "About Protocols" }));
+    expect(within(card("Protocols")).getByRole("tooltip")).toHaveClass("left-0");
+  });
+
   it("shows only the Overview section to a protocol manager", async () => {
     setTokenMenuKeys(["admin-protocols"]);
     renderPage();

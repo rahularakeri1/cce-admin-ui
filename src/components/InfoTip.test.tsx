@@ -4,6 +4,20 @@ import userEvent from "@testing-library/user-event";
 import { InfoTip } from "./InfoTip";
 
 describe("InfoTip", () => {
+  it("opens from the icon rightwards by default, and leftwards when aligned right", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<InfoTip label="A" text="text a" />);
+    await user.hover(screen.getByRole("button", { name: "About A" }));
+    expect(screen.getByRole("tooltip")).toHaveClass("left-0");
+    expect(screen.getByRole("tooltip")).not.toHaveClass("right-0");
+    unmount();
+
+    render(<InfoTip label="B" text="text b" align="right" />);
+    await user.hover(screen.getByRole("button", { name: "About B" }));
+    expect(screen.getByRole("tooltip")).toHaveClass("right-0");
+    expect(screen.getByRole("tooltip")).not.toHaveClass("left-0");
+  });
+
   it("shows its text on hover and hides it again", async () => {
     const user = userEvent.setup();
     render(<InfoTip label="People" text="Everyone Keycloak returned." />);
