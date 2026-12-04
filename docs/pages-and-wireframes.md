@@ -59,8 +59,21 @@ and what changed recently. It only reads; every action happens on the page a lin
 - **Recent changes.** The last 10 audit rows: when (relative time, exact time on hover), who (`actorUsername`, or "a
   script" when empty), what (a readable label per action, e.g. `USER_ROLES_UPDATED` → "Changed roles", kept in
   `lib/auditActions.ts`), which (`entityLabel`, linking to `/users/:id` or `/roles/:id`; the short id when there is no label).
-  When `failedLast30Days` is above zero, a warning says how many changes failed part-way in the last 30 days and that those
-  people should be checked in Keycloak. There is no full audit screen yet, so there is no "View all" link.
+  There is no full audit screen yet, so there is no "View all" link.
+- **Failed changes.** When `failedLast30Days` is above zero, a warning "⚠ N failed changes in the last 30 days" with
+  **Show** expands the list from `activity.failed` (at most 20; "showing 20 of N" when there are more):
+
+  ```
+  ⚠ 3 failed changes in the last 30 days  [Show ▾]
+    04 Dec 09:58  testadmin  Role change failed   mira.live   → Open person
+    03 Dec 14:10  testadmin  Creation failed      john.k      Account removed — [Create again]
+    02 Dec 11:02  testadmin  Deactivation failed  asha.r      → Open person
+  ```
+
+  The reason is shown on hover. When `personExists` is true the row links to `/users/:id` ("check this person — Keycloak may
+  not match what was asked"); when it is false (a failed creation, whose account was deleted again) it says "Account
+  removed" and links to **New user** (`/users/new`). A failed creation can't appear in a filtered Users list, because the
+  account no longer exists, so the list lives here.
 - **Partial data.** When the database could not be read, Recent changes and the "can't open the console" check say they
   couldn't be loaded; the other cards still show.
 - **Errors.** `502 KEYCLOAK_SYNC_FAILED` shows one banner across the admin cards: "Keycloak can't be reached — people and
