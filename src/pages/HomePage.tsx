@@ -131,21 +131,21 @@ function Panel({ title, subtitle, info, icon: Icon, children }: { title: string;
   );
 }
 
-// ---- People ------------------------------------------------------------------------------------------------------------
+// ---- Users -------------------------------------------------------------------------------------------------------------
 
-const PEOPLE_TILE = {
+const USERS_TILE = {
   icon: UsersIcon,
   iconClass: "bg-sky-50 text-sky-600",
-  title: "People",
-  info: "Everyone Keycloak returns for this console (up to 1000). Active people can sign in. 'Needs attention' lists people whose invitation, password reset or email verification hasn't been completed.",
+  title: "Users",
+  info: "Every user Keycloak returns for this console (up to 1000). Active users can sign in. 'Needs attention' lists users whose invitation, password reset or email verification hasn't been completed.",
 };
 
-function PeopleTile({ people, tipAlign }: { people: Dashboard["people"]; tipAlign?: "left" | "right" }) {
+function UsersTile({ people, tipAlign }: { people: Dashboard["people"]; tipAlign?: "left" | "right" }) {
   const needing = ATTENTION_ORDER.filter((a) => people.attention[a] > 0);
   const total = people.capped ? "1000+" : String(people.total);
   return (
     <Tile
-      {...PEOPLE_TILE}
+      {...USERS_TILE}
       tipAlign={tipAlign}
       value={
         <HoverLink to="/users" aria-label={`${total} total`}>
@@ -179,7 +179,7 @@ function PeopleTile({ people, tipAlign }: { people: Dashboard["people"]; tipAlig
         </Callout>
       )}
       {people.capped && (
-        <p className="text-xs text-gray-500">The counts cover the first 1000 people Keycloak returned; there are more.</p>
+        <p className="text-xs text-gray-500">The counts cover the first 1000 users Keycloak returned; there are more.</p>
       )}
     </Tile>
   );
@@ -191,7 +191,7 @@ const ROLES_TILE = {
   icon: ShieldCheckIcon,
   iconClass: "bg-violet-50 text-violet-600",
   title: "Roles",
-  info: "Console roles. 'Can't open the console' means a role has an admin tab but no gateway permission for GET /admin/v1/me, so the people holding it are refused at the first call.",
+  info: "Console roles. 'Can't open the console' means a role has an admin tab but no gateway permission for GET /admin/v1/me, so the users holding it are refused at the first call.",
 };
 
 function RolesTile({ roles, tipAlign }: { roles: Dashboard["roles"]; tipAlign?: "left" | "right" }) {
@@ -235,7 +235,7 @@ function RolesTile({ roles, tipAlign }: { roles: Dashboard["roles"]; tipAlign?: 
               ))}
             </ul>
             <p className="mt-1 text-xs text-amber-700">
-              These roles have an admin tab but no permission for <code>GET /admin/v1/me</code>, so their people are refused — add
+              These roles have an admin tab but no permission for <code>GET /admin/v1/me</code>, so their users are refused — add
               it on the role's Permissions tab.
             </p>
           </Callout>
@@ -340,46 +340,76 @@ function ProtocolsTile({ tipAlign }: { tipAlign?: "left" | "right" }) {
 
 // ---- Recent changes ----------------------------------------------------------------------------------------------------
 
+/** What to call a change that has no signed-in person behind it (a script, such as the first-admin bootstrap). */
+const SYSTEM_ACTOR = "System (script)";
+
+const TH = "px-4 py-2 font-medium";
+
 function entityPath(entityType: string, entityId: string): string | null {
   if (entityType === "USER") return `/users/${entityId}`;
   if (entityType === "ROLE") return `/roles/${entityId}`;
   return null;
 }
 
+/** The date and time in full, with how long ago under it, so a reader never has to work out "yesterday". */
+function DateTime({ iso }: { iso: string }) {
+  const date = new Date(iso);
+  return (
+    <>
+      <div className="whitespace-nowrap text-gray-800">{format(date, "dd MMM yyyy, HH:mm")}</div>
+      <div className="whitespace-nowrap text-xs text-gray-500">{formatDistanceToNow(date, { addSuffix: true })}</div>
+    </>
+  );
+}
+
+const KIND_LABEL: Record<string, string> = { USER: "User", ROLE: "Role" };
+
+/** The user or role a change was about: a small kind tag, then the name (a link while it still exists). */
 function Which({ change }: { change: RecentChange }) {
+  const kind = KIND_LABEL[change.entityType];
   const text = change.entityLabel ?? change.entityId.slice(0, 8);
   const path = entityPath(change.entityType, change.entityId);
-  return path ? (
-    <HoverLink to={path} className="text-blue-700">
-      {text}
-    </HoverLink>
-  ) : (
-    <span>{text}</span>
+  return (
+    <div className="flex items-center gap-2">
+      {kind && <span className="rounded bg-gray-100 px-1.5 py-0.5 text-xs font-medium text-gray-600">{kind}</span>}
+      {path ? (
+        <HoverLink to={path} className="text-blue-700">
+          {text}
+        </HoverLink>
+      ) : (
+        <span>{text}</span>
+      )}
+    </div>
   );
 }
 
 function FailedRow({ change }: { change: FailedChange }) {
   return (
-    <li className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 border-t border-amber-100 py-1.5 text-sm">
-      <span className="w-28 flex-none text-gray-600">{format(new Date(change.createdAt), "dd MMM HH:mm")}</span>
-      <span className="w-28 flex-none text-gray-700">{change.actorUsername || "a script"}</span>
-      <span className="w-40 flex-none text-amber-900" title={change.reason ?? undefined}>
-        {failedOperationLabel(change.operation)}
-      </span>
-      <span className="w-32 flex-none font-mono text-xs text-gray-800">{change.username ?? change.entityId.slice(0, 8)}</span>
-      {change.personExists ? (
-        <HoverLink to={`/users/${change.entityId}`} title="Check this person — Keycloak may not match what was asked" className="text-blue-700">
-          Open person
-        </HoverLink>
-      ) : (
-        <span className="text-gray-600">
-          Account removed —{" "}
-          <HoverLink to="/users/new" className="text-blue-700">
-            Create again
+    <tr className="border-t border-amber-100 align-top">
+      <td className="px-4 py-2">
+        <div className="font-medium text-amber-900">{failedOperationLabel(change.operation)}</div>
+        {change.reason && <div className="max-w-xs break-words text-xs text-gray-600">{change.reason}</div>}
+      </td>
+      <td className="px-4 py-2 font-mono text-xs text-gray-800">{change.username ?? change.entityId.slice(0, 8)}</td>
+      <td className="px-4 py-2 text-gray-700">{change.actorUsername || SYSTEM_ACTOR}</td>
+      <td className="px-4 py-2">
+        <DateTime iso={change.createdAt} />
+      </td>
+      <td className="px-4 py-2">
+        {change.personExists ? (
+          <HoverLink to={`/users/${change.entityId}`} title="Check this user — Keycloak may not match what was asked" className="text-blue-700">
+            Open user
           </HoverLink>
-        </span>
-      )}
-    </li>
+        ) : (
+          <span className="text-gray-600">
+            Account removed —{" "}
+            <HoverLink to="/users/new" className="text-blue-700">
+              Create again
+            </HoverLink>
+          </span>
+        )}
+      </td>
+    </tr>
   );
 }
 
@@ -405,11 +435,24 @@ function FailedChanges({ activity }: { activity: Dashboard["activity"] }) {
       </div>
       {open && (
         <>
-          <ul aria-label="Failed changes" className="mt-2">
-            {listed.map((f) => (
-              <FailedRow key={f.id} change={f} />
-            ))}
-          </ul>
+          <div className="mt-2 overflow-x-auto rounded-lg border border-amber-200 bg-white">
+            <table aria-label="Failed changes" className="w-full text-left text-sm">
+              <thead className="bg-amber-50 text-xs uppercase text-amber-900">
+                <tr>
+                  <th className={TH}>What failed</th>
+                  <th className={TH}>User</th>
+                  <th className={TH}>Changed by</th>
+                  <th className={TH}>Date &amp; time</th>
+                  <th className={TH}>Next step</th>
+                </tr>
+              </thead>
+              <tbody>
+                {listed.map((f) => (
+                  <FailedRow key={f.id} change={f} />
+                ))}
+              </tbody>
+            </table>
+          </div>
           {count > listed.length && (
             <p className="mt-1 text-xs text-amber-800">
               Showing {listed.length} of {count}.
@@ -435,25 +478,25 @@ function RecentChangesPanel({ activity, databaseDown }: { activity: Dashboard["a
             <p className="text-sm text-gray-500">No changes yet.</p>
           ) : (
             <div className="overflow-x-auto rounded-lg border border-gray-200">
-              <table className="w-full text-left text-sm">
+              <table aria-label="Recent changes" className="w-full text-left text-sm">
                 <thead className="bg-gray-50 text-xs uppercase text-gray-500">
                   <tr>
-                    <th className="px-4 py-2 font-medium">When</th>
-                    <th className="px-4 py-2 font-medium">Who</th>
-                    <th className="px-4 py-2 font-medium">What</th>
-                    <th className="px-4 py-2 font-medium">Which</th>
+                    <th className={TH}>Action</th>
+                    <th className={TH}>User or role</th>
+                    <th className={TH}>Changed by</th>
+                    <th className={TH}>Date &amp; time</th>
                   </tr>
                 </thead>
                 <tbody>
                   {activity.recent.map((c) => (
-                    <tr key={c.id} className="border-t border-gray-100">
-                      <td className="px-4 py-2 text-gray-600" title={exact(c.createdAt)}>
-                        {formatDistanceToNow(new Date(c.createdAt), { addSuffix: true })}
-                      </td>
-                      <td className="px-4 py-2 text-gray-700">{c.actorUsername || "a script"}</td>
-                      <td className="px-4 py-2 text-gray-800">{auditActionLabel(c.action)}</td>
+                    <tr key={c.id} className="border-t border-gray-100 align-top">
+                      <td className="px-4 py-2 font-medium text-gray-800">{auditActionLabel(c.action)}</td>
                       <td className="px-4 py-2">
                         <Which change={c} />
+                      </td>
+                      <td className="px-4 py-2 text-gray-700">{c.actorUsername || SYSTEM_ACTOR}</td>
+                      <td className="px-4 py-2">
+                        <DateTime iso={c.createdAt} />
                       </td>
                     </tr>
                   ))}
@@ -477,7 +520,7 @@ function SummaryProblem({ error, onRetry }: { error: unknown; onRetry: () => voi
   return (
     <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
       <span>
-        {keycloakDown ? "Keycloak can't be reached — people and roles can't be shown right now." : "Couldn't load the summary."}
+        {keycloakDown ? "Keycloak can't be reached — users and roles can't be shown right now." : "Couldn't load the summary."}
       </span>
       <button
         type="button"
@@ -507,11 +550,11 @@ export default function HomePage() {
 
   const tiles: ((tipAlign: "left" | "right") => ReactNode)[] = [];
   if (showSummary && data) {
-    tiles.push((a) => <PeopleTile people={data.people} tipAlign={a} />, (a) => <RolesTile roles={data.roles} tipAlign={a} />);
+    tiles.push((a) => <UsersTile people={data.people} tipAlign={a} />, (a) => <RolesTile roles={data.roles} tipAlign={a} />);
   }
   if (showSummary && !data && loading) {
     tiles.push(
-      (a) => <Tile {...PEOPLE_TILE} tipAlign={a} loading value={null} />,
+      (a) => <Tile {...USERS_TILE} tipAlign={a} loading value={null} />,
       (a) => <Tile {...ROLES_TILE} tipAlign={a} loading value={null} />,
     );
   }

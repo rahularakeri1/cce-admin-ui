@@ -45,9 +45,9 @@ function protocol(n: number, url: string, version: string, status: "ACTIVE" | "R
 }
 
 describe("HomePage — a Super Admin (every tab)", () => {
-  it("counts people, with each number linking to the Users list already filtered", async () => {
+  it("counts users, with each number linking to the Users list already filtered", async () => {
     renderPage();
-    const people = await findCard("People");
+    const people = await findCard("Users");
     expect(link(people, "42 total")).toHaveTextContent("42"); // the big number is the link
     expect(link(people, "42 total")).toHaveAttribute("href", "/users");
     expect(link(people, "38 active")).toHaveAttribute("href", "/users?status=ACTIVE");
@@ -62,9 +62,9 @@ describe("HomePage — a Super Admin (every tab)", () => {
   it("says when the counts are capped at Keycloak's read limit", async () => {
     mockDb.dashboardVariant = "capped";
     renderPage();
-    const people = await findCard("People");
+    const people = await findCard("Users");
     expect(link(people, "1000+ total")).toHaveTextContent("1000+");
-    expect(within(people).getByText(/first 1000 people Keycloak returned/)).toBeInTheDocument();
+    expect(within(people).getByText(/first 1000 users Keycloak returned/)).toBeInTheDocument();
   });
 
   it("lists roles nobody holds, and warns about roles that can't open the console, linking to their Permissions tab", async () => {
@@ -84,7 +84,7 @@ describe("HomePage — a Super Admin (every tab)", () => {
     expect(within(roles).queryByText("Can't open the console")).not.toBeInTheDocument();
   });
 
-  it("lists the recent changes: when, who, a readable action, and a link to the person or role", async () => {
+  it("lists the recent changes in plain words: the action, the user or role, who changed it, and the date and time", async () => {
     mockDb.dashboard.activity.recent = [
       { id: "a-1", createdAt: new Date().toISOString(), actorUsername: "testadmin", action: "USER_ROLES_UPDATED", entityType: "USER", entityId: "u-mira", entityLabel: "mira.live" },
       { id: "a-2", createdAt: "2026-12-03T10:00:00Z", actorUsername: null, action: "ROLE_CREATED", entityType: "ROLE", entityId: "r-dataops", entityLabel: "DATA_OPS" },
@@ -93,48 +93,77 @@ describe("HomePage — a Super Admin (every tab)", () => {
     ];
     renderPage();
     const recent = await findCard("Recent changes");
-    const rows = (await within(recent).findAllByRole("row")).slice(1);
+    const table = within(recent).getByRole("table", { name: "Recent changes" });
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
+      "Action",
+      "User or role",
+      "Changed by",
+      "Date & time",
+    ]);
+    const rows = within(table).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(4);
 
-    expect(within(rows[0]).getByText(/ago$/)).toHaveAttribute("title", expect.stringMatching(/\d{2} \w{3} 2026 \d{2}:\d{2}/));
-    expect(within(rows[0]).getByText("testadmin")).toBeInTheDocument();
-    expect(within(rows[0]).getByText("Changed roles")).toBeInTheDocument();
+    // a user: the action in words, a "User" tag, a link, who did it, and when
+    expect(within(rows[0]).getByText("Changed user's roles")).toBeInTheDocument();
+    expect(within(rows[0]).getByText("User")).toBeInTheDocument();
     expect(link(rows[0], "mira.live")).toHaveAttribute("href", "/users/u-mira");
+    expect(within(rows[0]).getByText("testadmin")).toBeInTheDocument();
+    expect(within(rows[0]).getByText(/less than a minute ago/)).toBeInTheDocument();
 
-    expect(within(rows[1]).getByText("a script")).toBeInTheDocument(); // no actor
+    // the date is written out in full, with how long ago under it; no actor reads as the system
+    expect(within(rows[1]).getByText(/^\d{2} \w{3} 2026, \d{2}:\d{2}$/)).toBeInTheDocument();
+    expect(within(rows[1]).getByText(/ago$/)).toBeInTheDocument();
+    expect(within(rows[1]).getByText("System (script)")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("Created role")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("Role")).toBeInTheDocument();
     expect(link(rows[1], "DATA_OPS")).toHaveAttribute("href", "/roles/r-dataops");
+
     expect(link(rows[2], "0f8e7d6c")).toHaveAttribute("href", "/roles/0f8e7d6c-1234-5678-9abc-def012345678"); // short id, no label
     expect(within(rows[3]).getByText("Something new")).toBeInTheDocument(); // an action this build doesn't know
-    expect(within(rows[3]).queryByRole("link")).not.toBeInTheDocument(); // neither a person nor a role
+    expect(within(rows[3]).getByText("thing")).toBeInTheDocument();
+    expect(within(rows[3]).queryByRole("link")).not.toBeInTheDocument(); // neither a user nor a role: no link, no tag
+    expect(within(rows[3]).queryByText("User")).not.toBeInTheDocument();
   });
 
-  it("warns about failed changes and lists them on Show: open the person, or create them again", async () => {
+  it("warns about failed changes and lists them in a table on Show: open the user, or create them again", async () => {
     const user = userEvent.setup();
     mockDb.dashboard.activity.failed = [
       { id: "f-2", createdAt: "2026-12-04T09:58:00Z", actorUsername: "testadmin", action: "USER_SYNC_FAILED", entityId: "kc-mira", username: "mira.live", operation: "role change", reason: "timeout", personExists: true },
-      { id: "f-1", createdAt: "2026-12-03T14:10:05Z", actorUsername: "testadmin", action: "USER_PROVISIONING_FAILED", entityId: "kc-gone", username: "john.k", operation: "creation", reason: "Keycloak could not assign the roles", personExists: false },
+      { id: "f-1", createdAt: "2026-12-03T14:10:05Z", actorUsername: null, action: "USER_PROVISIONING_FAILED", entityId: "kc-gone", username: "john.k", operation: "creation", reason: "Keycloak could not assign the roles", personExists: false },
     ];
     mockDb.dashboard.activity.failedLast30Days = 3;
     renderPage();
     const recent = await findCard("Recent changes");
     expect(within(recent).getByText("3 failed changes in the last 30 days")).toBeInTheDocument();
-    expect(within(recent).queryByRole("list", { name: "Failed changes" })).not.toBeInTheDocument();
+    expect(within(recent).queryByRole("table", { name: "Failed changes" })).not.toBeInTheDocument();
 
     await user.click(within(recent).getByRole("button", { name: "Show" }));
-    const items = within(within(recent).getByRole("list", { name: "Failed changes" })).getAllByRole("listitem");
-    expect(items).toHaveLength(2);
+    const table = within(recent).getByRole("table", { name: "Failed changes" });
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
+      "What failed",
+      "User",
+      "Changed by",
+      "Date & time",
+      "Next step",
+    ]);
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(2);
 
-    expect(within(items[0]).getByText("Role change failed")).toHaveAttribute("title", "timeout");
-    expect(within(items[0]).getByText("mira.live")).toBeInTheDocument();
-    expect(link(items[0], "Open person")).toHaveAttribute("href", "/users/kc-mira");
+    expect(within(rows[0]).getByText("Role change failed")).toBeInTheDocument();
+    expect(within(rows[0]).getByText("timeout")).toBeInTheDocument(); // the reason is shown, not hidden in a tooltip
+    expect(within(rows[0]).getByText("mira.live")).toBeInTheDocument();
+    expect(within(rows[0]).getByText("testadmin")).toBeInTheDocument();
+    expect(link(rows[0], "Open user")).toHaveAttribute("href", "/users/kc-mira");
 
-    expect(within(items[1]).getByText("Creation failed")).toHaveAttribute("title", "Keycloak could not assign the roles");
-    expect(within(items[1]).getByText(/Account removed/)).toBeInTheDocument();
-    expect(link(items[1], "Create again")).toHaveAttribute("href", "/users/new");
+    expect(within(rows[1]).getByText("User creation failed")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("Keycloak could not assign the roles")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("System (script)")).toBeInTheDocument();
+    expect(within(rows[1]).getByText(/Account removed/)).toBeInTheDocument();
+    expect(link(rows[1], "Create again")).toHaveAttribute("href", "/users/new");
     expect(within(recent).getByText("Showing 2 of 3.")).toBeInTheDocument();
 
     await user.click(within(recent).getByRole("button", { name: "Hide" }));
-    expect(within(recent).queryByRole("list", { name: "Failed changes" })).not.toBeInTheDocument();
+    expect(within(recent).queryByRole("table", { name: "Failed changes" })).not.toBeInTheDocument();
   });
 
   it("has no failed-changes warning when nothing failed", async () => {
@@ -142,7 +171,7 @@ describe("HomePage — a Super Admin (every tab)", () => {
     mockDb.dashboard.activity.failedLast30Days = 0;
     renderPage();
     const recent = await findCard("Recent changes");
-    expect(within(recent).getByText("Changed roles")).toBeInTheDocument();
+    expect(within(recent).getByText("Changed user's roles")).toBeInTheDocument();
     expect(within(recent).queryByText(/failed change/)).not.toBeInTheDocument();
   });
 
@@ -183,7 +212,7 @@ describe("HomePage — a Super Admin (every tab)", () => {
     renderPage();
     const protocols = await findCard("Protocols");
     expect(within(protocols).getByText(/Protocol service unavailable/)).toBeInTheDocument();
-    expect(link(await findCard("People"), "42 total")).toBeInTheDocument(); // the other cards still show
+    expect(link(await findCard("Users"), "42 total")).toBeInTheDocument(); // the other cards still show
 
     await user.click(within(protocols).getByRole("button", { name: "Retry" }));
     expect(await within(card("Protocols")).findByRole("link", { name: "1 active" })).toBeInTheDocument();
@@ -200,7 +229,7 @@ describe("HomePage — a Super Admin (every tab)", () => {
   it("shows the parts it has when the database can't be read", async () => {
     mockDb.dashboardVariant = "partial";
     renderPage();
-    expect(link(await findCard("People"), "42 total")).toBeInTheDocument();
+    expect(link(await findCard("Users"), "42 total")).toBeInTheDocument();
     expect(within(card("Roles")).getByText(/console-access check couldn't be run/)).toBeInTheDocument();
     expect(within(card("Roles")).getByRole("link", { name: "L2_SUPPORT" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "System checks" })).not.toBeInTheDocument(); // the row is gone
@@ -210,9 +239,9 @@ describe("HomePage — a Super Admin (every tab)", () => {
   it("says Keycloak can't be reached on a 502, and still loads the Protocols card", async () => {
     mockDb.dashboardVariant = "keycloakDown";
     renderPage();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Keycloak can't be reached — people and roles can't be shown right now.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Keycloak can't be reached — users and roles can't be shown right now.");
     expect(await within(card("Protocols")).findByRole("link", { name: "1 active" })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "People" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Users" })).not.toBeInTheDocument();
   });
 
   it("shows a 403 inline", async () => {
@@ -240,14 +269,14 @@ describe("HomePage — a Super Admin (every tab)", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Couldn't load the summary.");
     await user.click(within(alert).getByRole("button", { name: "Retry" }));
-    expect(link(await findCard("People"), "42 total")).toBeInTheDocument();
+    expect(link(await findCard("Users"), "42 total")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("shows when the summary was made, and Refresh reloads the summary and the protocols", async () => {
     const user = userEvent.setup();
     renderPage();
-    await findCard("People");
+    await findCard("Users");
     await findCard("Protocols");
     expect(screen.getByText(/^updated \d{2}:\d{2}$/)).toBeInTheDocument();
     expect(mockDb.dashboardCalls).toBe(1);
@@ -255,7 +284,7 @@ describe("HomePage — a Super Admin (every tab)", () => {
 
     mockDb.dashboard.people.total = 43;
     await user.click(screen.getByRole("button", { name: "Refresh" }));
-    expect(await within(card("People")).findByRole("link", { name: "43 total" })).toBeInTheDocument();
+    expect(await within(card("Users")).findByRole("link", { name: "43 total" })).toBeInTheDocument();
     await waitFor(() => expect(mockDb.protocolListCalls).toBe(2));
     expect(mockDb.dashboardCalls).toBe(2);
   });
@@ -275,12 +304,12 @@ describe("HomePage — layout (follows the Insights dashboard)", () => {
 
   it("shows each tile as a dash, marked busy, until its data arrives — then the big number", async () => {
     renderPage();
-    const people = screen.getByRole("region", { name: "People" });
+    const people = screen.getByRole("region", { name: "Users" });
     expect(people).toHaveAttribute("aria-busy", "true");
     expect(people).toHaveTextContent("—");
     expect(screen.getByRole("region", { name: "Protocols" })).toHaveAttribute("aria-busy", "true");
 
-    const loaded = await findCard("People");
+    const loaded = await findCard("Users");
     expect(loaded).toHaveAttribute("aria-busy", "false");
     expect(loaded).not.toHaveTextContent("—");
     expect(loaded).toHaveTextContent("42");
@@ -296,7 +325,7 @@ describe("HomePage — layout (follows the Insights dashboard)", () => {
 
   it("puts each ⓘ right beside the title it explains, not in the card's corner", async () => {
     renderPage();
-    for (const name of ["People", "Roles", "Protocols", "Recent changes"]) {
+    for (const name of ["Users", "Roles", "Protocols", "Recent changes"]) {
       const region = await findCard(name);
       const title = within(region).getByRole("heading", { name });
       const tip = within(region).queryByRole("button", { name: `About ${name}` });
@@ -312,8 +341,8 @@ describe("HomePage — layout (follows the Insights dashboard)", () => {
     const user = userEvent.setup();
     renderPage();
     await findCard("Protocols");
-    await user.hover(within(card("People")).getByRole("button", { name: "About People" }));
-    expect(within(card("People")).getByRole("tooltip")).toHaveClass("left-0");
+    await user.hover(within(card("Users")).getByRole("button", { name: "About Users" }));
+    expect(within(card("Users")).getByRole("tooltip")).toHaveClass("left-0");
     await user.hover(within(card("Protocols")).getByRole("button", { name: "About Protocols" }));
     expect(within(card("Protocols")).getByRole("tooltip")).toHaveClass("right-0");
   });
@@ -341,7 +370,7 @@ describe("HomePage — cards follow the person's tabs", () => {
     setTokenMenuKeys(["admin-protocols"]);
     renderPage();
     expect(link(await findCard("Protocols"), "1 active")).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "People" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Users" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Recent changes" })).not.toBeInTheDocument();
     expect(mockDb.dashboardCalls).toBe(0);
   });
@@ -349,7 +378,7 @@ describe("HomePage — cards follow the person's tabs", () => {
   it("without the Protocols tab there is no Protocols card and no protocol call", async () => {
     setTokenMenuKeys(["admin-users", "admin-roles"]);
     renderPage();
-    await findCard("People");
+    await findCard("Users");
     expect(screen.queryByRole("region", { name: "Protocols" })).not.toBeInTheDocument();
     expect(mockDb.protocolListCalls).toBe(0);
   });

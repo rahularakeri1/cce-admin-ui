@@ -3,7 +3,7 @@ import { auditActionLabel, failedOperationLabel } from "./auditActions";
 
 describe("auditActionLabel", () => {
   it("reads a known action as a short sentence", () => {
-    expect(auditActionLabel("USER_ROLES_UPDATED")).toBe("Changed roles");
+    expect(auditActionLabel("USER_ROLES_UPDATED")).toBe("Changed user's roles");
     expect(auditActionLabel("ROLE_CREATED")).toBe("Created role");
   });
 
@@ -14,7 +14,7 @@ describe("auditActionLabel", () => {
 
 describe("failedOperationLabel", () => {
   it("names the operation that failed", () => {
-    expect(failedOperationLabel("creation")).toBe("Creation failed");
+    expect(failedOperationLabel("creation")).toBe("User creation failed");
     expect(failedOperationLabel("role change")).toBe("Role change failed");
     expect(failedOperationLabel(null)).toBe("Change failed");
   });

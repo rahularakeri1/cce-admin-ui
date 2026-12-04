@@ -17,8 +17,8 @@ The state of the console, what needs attention, and what changed recently
 
 OVERVIEW
 ┌──────────────────────────┬──────────────────────────┬──────────────────────────────┐
-│ [people]                 │ [shield]                 │ [document]                   │
-│ People (i)               │ Roles (i)                │ Protocols (i)                │
+│ [users]                  │ [shield]                 │ [document]                   │
+│ Users (i)                │ Roles (i)                │ Protocols (i)                │
 │ 42                       │ 6                        │ 7                            │
 │ 38 active · 4 inactive   │ console roles            │ 5 active · 2 retired         │
 │ ┌─ Needs attention ────┐ │ No members: L2_SUPPORT   │ ┌─ 2 ACTIVE versions of one ┐│
@@ -30,9 +30,11 @@ OVERVIEW
 ACTIVITY
 ┌─ Recent changes ──────────────────────────────────────────────────────────────────┐
 │ ⚠ 1 failed change in the last 30 days                                    [Show]  │
-│ WHEN        WHO         WHAT                 WHICH                                │
-│ 17 min ago  testadmin   Changed roles        mira.live                            │
-│ yesterday   testadmin   Created role         DATA_OPS                             │
+│ ACTION                USER OR ROLE        CHANGED BY   DATE & TIME                │
+│ Changed user's roles  [User] mira.live    testadmin    04 Dec 2026, 09:58         │
+│                                                        17 minutes ago             │
+│ Created role          [Role] DATA_OPS     testadmin    03 Dec 2026, 10:00         │
+│                                                        yesterday                  │
 └───────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -48,18 +50,18 @@ bar.
 
   | Card | Shown when the token holds | Data |
   |---|---|---|
-  | People, Roles, Recent changes | `admin-users` (only `SUPER_ADMIN` can hold it) | `GET /admin/v1/dashboard`, one call |
+  | Users, Roles, Recent changes | `admin-users` (only `SUPER_ADMIN` can hold it) | `GET /admin/v1/dashboard`, one call |
   | Protocols | `admin-protocols` | `cce-protocol-service` through the gateway, as on the Protocols tab |
 
   So a `SUPER_ADMIN` sees every card, and a protocol manager sees only the Protocols card. The endpoint and every field:
   [cce-admin-service api-reference.md § Home dashboard](../../cce-admin-service/docs/api-reference.md#home-dashboard).
-- **People.** Total (the big number), active and inactive (the context line), and one line per `attention` state that is not zero (same labels as the Users list:
+- **Users.** Total (the big number), active and inactive (the context line), and one line per `attention` state that is not zero (same labels as the Users list:
   Invitation pending, Invite expired, Password reset pending, Email not verified). Each number links to the Users list
   already filtered: `/users?status=INACTIVE`, `/users?attention=INVITE_EXPIRED`, … When `people.capped` is true the total
-  reads "1000+" with a note that the counts cover the first 1000 people Keycloak returned.
+  reads "1000+" with a note that the counts cover the first 1000 users Keycloak returned.
 - **Roles.** The number of console roles; roles nobody holds (informational, each links to `/roles/:id`); and, as a
   warning, roles that **can't open the console**: they hold an admin tab but no gateway rule for `GET /admin/v1/me`, so their
-  people see a tab and are then refused. Each links to the role's Permissions tab (`/roles/:id/permissions`) with the hint
+  users see a tab and are then refused. Each links to the role's Permissions tab (`/roles/:id/permissions`) with the hint
   "add `GET /admin/v1/me`".
 - **Protocols.** Reads the list once (`page=0&size=200`, newest first). The big number is the total the protocol service reports; under it, **N active · N retired** (the status names the Protocols tab uses), counted over what was read. A protocol **URL with
   more than one ACTIVE version** is a warning (patients are enrolled on both); each version links to its detail page, where
@@ -68,27 +70,34 @@ bar.
   may not read protocols. The messages are the same as on the Protocols tab (`lib/protocolErrors.ts`).
 - **No system-checks row.** Home does not show the database, email-server or brute-force checks. `GET /dashboard` still returns
   `checks`, but Home reads only `checks.database`, to word "the database can't be read" in the Roles tile and Recent changes.
-- **Recent changes.** The last 10 audit rows: when (relative time, exact time on hover), who (`actorUsername`, or "a
-  script" when empty), what (a readable label per action, e.g. `USER_ROLES_UPDATED` → "Changed roles", kept in
-  `lib/auditActions.ts`), which (`entityLabel`, linking to `/users/:id` or `/roles/:id`; the short id when there is no label).
+- **Recent changes.** The last 10 audit rows, as a table with four plainly named columns, in this order:
+  **Action** (a readable sentence per action, e.g. `USER_ROLES_UPDATED` → "Changed user's roles", kept in
+  `lib/auditActions.ts`), **User or role** (a small *User* / *Role* tag, then `entityLabel`, linking to `/users/:id` or
+  `/roles/:id`; the short id when there is no label; no tag or link for anything else), **Changed by** (`actorUsername`, or
+  "System (script)" when empty) and **Date & time** (the full date and time, with how long ago under it).
   There is no full audit screen yet, so there is no "View all" link.
 - **Failed changes.** When `failedLast30Days` is above zero, a warning "⚠ N failed changes in the last 30 days" with
-  **Show** expands the list from `activity.failed` (at most 20; "showing 20 of N" when there are more):
+  **Show** expands a table from `activity.failed` (at most 20; "showing 20 of N" when there are more), with the same
+  column order as Recent changes:
 
   ```
-  ⚠ 3 failed changes in the last 30 days  [Show ▾]
-    04 Dec 09:58  testadmin  Role change failed   mira.live   → Open person
-    03 Dec 14:10  testadmin  Creation failed      john.k      Account removed — [Create again]
-    02 Dec 11:02  testadmin  Deactivation failed  asha.r      → Open person
+  ⚠ 3 failed changes in the last 30 days  [Hide ▴]
+  WHAT FAILED                  USER     CHANGED BY   DATE & TIME         NEXT STEP
+  Role change failed           mira.live testadmin   04 Dec 2026, 09:58  Open user
+    timeout                                          yesterday
+  User creation failed         john.k   testadmin    03 Dec 2026, 14:10  Account removed — Create again
+    Keycloak could not assign                        2 days ago
+    the roles
   ```
 
-  The reason is shown on hover. When `personExists` is true the row links to `/users/:id` ("check this person — Keycloak may
-  not match what was asked"); when it is false (a failed creation, whose account was deleted again) it says "Account
-  removed" and links to **New user** (`/users/new`). A failed creation can't appear in a filtered Users list, because the
-  account no longer exists, so the list lives here.
+  What failed is `failedOperationLabel` ("Role change failed"; a creation is "User creation failed"), with Keycloak's reason
+  under it in small text. **Next step:** when `personExists` is true the row links to `/users/:id` ("Open user"; the tooltip
+  says Keycloak may not match what was asked); when it is false (a failed creation, whose account was deleted again) it says
+  "Account removed" and links to **New user** (`/users/new`). A failed creation can't appear in a filtered Users list, because
+  the account no longer exists, so the list lives here.
 - **Partial data.** When the database could not be read, Recent changes and the "can't open the console" check say they
   couldn't be loaded; the other cards still show.
-- **Errors.** `502 KEYCLOAK_SYNC_FAILED` shows one banner across the admin cards: "Keycloak can't be reached — people and
+- **Errors.** `502 KEYCLOAK_SYNC_FAILED` shows one banner across the admin cards: "Keycloak can't be reached — users and
   roles can't be shown right now"; the Protocols card still loads on its own. A `403` shows inline in the card area (F-04).
   Any other error: "Couldn't load the summary" with Retry.
 - **Freshness.** Loaded when Home opens; **Refresh** reloads both the summary and the protocols. No automatic refresh.
