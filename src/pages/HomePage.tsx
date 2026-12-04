@@ -102,7 +102,11 @@ function TileCard({ tiles }: { tiles: ((tipAlign: "left" | "right") => ReactNode
     <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
       <div className={`grid grid-cols-1 ${TILE_COLUMNS[Math.min(tiles.length, 3)]}`}>
         {tiles.map((tile, i) => (
-          <div key={i} className={i > 0 ? "border-t border-gray-100 lg:border-l lg:border-t-0 lg:pl-6" : ""}>
+          <div
+            key={i}
+            // The same gap on both sides of each divider, so a warning never touches the next tile.
+            className={`${i > 0 ? "border-t border-gray-100 lg:border-l lg:border-t-0 lg:pl-6" : ""} ${i < tiles.length - 1 ? "lg:pr-6" : ""}`}
+          >
             {/* The last of several tiles is at the page's right edge: its tooltip opens leftwards. */}
             {tile(i > 0 && i === tiles.length - 1 ? "right" : "left")}
           </div>
