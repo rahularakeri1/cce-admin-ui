@@ -81,10 +81,10 @@ main.tsx (initAuth() runs and resolves BEFORE render — F-01)
 > **History.** F-03 had a static Users / Roles / Menus sidebar. Milestone 7 replaced it with one built from
 > `GET /me/menus?console=ADMIN`, so a role that carries only the Protocols tab sees only that tab. Phase 4 of
 > improve/keycloak-menus keeps that behaviour but reads the tabs **from the login token** instead of asking the admin
-> service. The separate **Menus** tab (a read-only list of the fixed pages) was then removed: the pages are static data, so
+> service. The separate **Menus** tab (a read-only list of the fixed menus) was then removed: the menus are static data, so
 > each role's menus are shown on the **Roles** list instead and edited on the role's Menus tab. See [cce-admin-service design-keycloak-menus.md](../../cce-admin-service/docs/design-keycloak-menus.md).
 
-**Who decides what.** Keycloak decides *which* tabs a person may see; this console's code decides how they look. Each tab
+**Who decides what.** Keycloak decides *which* tabs a user may see; this console's code decides how they look. Each tab
 is a Keycloak client role `menu-<key>` on the client `cce-admin-ui`, and a console role (e.g. `SUPER_ADMIN`) *contains*
 the menu roles of its tabs (a composite role). Keycloak then puts them in the access token by itself:
 
@@ -109,7 +109,7 @@ copy of the client (e.g. `cce-admin-ui-menus`) still reads the menus held on `cc
 `App.tsx` calls `useAdminMenus()`, which takes the fixed list and keeps only the tabs whose key the token holds, and:
 
 - renders them as the sidebar, always in the fixed order above (never the token's order), each with its icon; a key this
-  build has no tab for (an Insights page, a tab from a later release) is ignored;
+  build has no tab for (an Insights menu, a tab from a later release) is ignored;
 - renders a route only for tabs the user has; any other URL (and `/`) redirects to the first allowed tab, which is
   the landing page;
 - shows a **"no access"** screen (with Sign out) when the token holds no tab.
@@ -119,17 +119,17 @@ works even when the admin service is down (only the header's profile, from `GET 
 
 **When a change shows.** The sidebar re-reads the token whenever keycloak-js reports a new one (`onAuthSuccess`,
 `onAuthRefreshSuccess`, subscribed through `useSyncExternalStore`), so a tab another admin added or took away appears or
-disappears at the person's next token renewal — no reload, and if they were on a tab they just lost they are moved to their
+disappears at the user's next token renewal — no reload, and if they were on a tab they just lost they are moved to their
 first allowed one. Renewals happen:
 
 - every 60 s the console checks the token and renews it if it has under 70 s left (with Keycloak's 5-minute access
   token, about every 4 minutes);
 - when the browser tab becomes visible again, the console forces a renewal (`updateToken(-1)`), at most once every 30 s;
-- if a renewal fails (the session ended), the console sends the person to sign in again.
+- if a renewal fails (the session ended), the console sends the user to sign in again.
 
-So a change reaches people within about 5 minutes, at once when they come back to the tab, or when they sign in again.
+So a change reaches users within about 5 minutes, at once when they come back to the tab, or when they sign in again.
 (While the realm still issues 12-hour tokens, the 60 s check renews only near expiry; the tab-focus renewal still picks
-up a change when the person returns to the tab.)
+up a change when the user returns to the tab.)
 
 Hiding a tab is convenience, not security: `cce-admin-service` refuses every management endpoint to anyone but
 `SUPER_ADMIN` on its own, and `api_permissions` is still enforced at the gateway. A direct inline `403` (F-04)
@@ -203,7 +203,7 @@ Role Detail → Permissions tab use it, and each keeps what was entered so tryin
 |---|---|---|
 | Server state | TanStack Query | Users, roles, menus, permissions — all server-owned, no client mutation of cached data |
 | Form state | React Hook Form + Zod | Create/edit forms |
-| Signed-in person's tabs | The access token (`auth/keycloak.ts`, `useSyncExternalStore`) | The sidebar and route guard (§3); updates on every token renewal |
+| Signed-in user's tabs | The access token (`auth/keycloak.ts`, `useSyncExternalStore`) | The sidebar and route guard (§3); updates on every token renewal |
 | Current user | Context, from `GET /me` | Header display only — does **not** drive sidebar visibility (§3). Header states: loading; signed in as `username (ROLE, …)` or `(no roles)`; `403` → "Your account has no access to the admin console" (Keycloak login worked, but there is no local `ACTIVE` user); any other error → "Could not load your profile" |
 | UI state | `useState` | Active tab (Menus/Permissions), selected rows |
 

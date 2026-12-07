@@ -8,7 +8,7 @@ needs an actual design pass rather than guessing at layout.
 
 ## `/users` — Users List (F-10)
 
-> **Users and Keycloak** (cce-admin-service's Keycloak-users change): the Users list replaces the **Last login** column with an **Attention** column, worked out from Keycloak by the admin service: **Invitation pending** (no password set yet, invite inside its 72 h window), **Invite expired**, **Password reset pending** (a reset email was sent and no new password chosen yet) and **Email not verified**, each with a one-click resend ("Resend invite" / "Resend reset" / "Resend verification" — the same reset endpoint). The detail page shows the same badge and, for an invitation, words the action "Resend invitation". Facility scope is stored as a Keycloak attribute (and on the access token). Permission changes reach the gateway on its next timed reload. People exist only in Keycloak, so a user's `id` is their Keycloak id, anyone created directly in Keycloak simply appears in the list (no import), and a system account is marked by the Keycloak attribute `cce_system`. The UI needed no code change for this. See `cce-admin-service/docs/design-keycloak-users.md`.
+> **Users and Keycloak** (cce-admin-service's Keycloak-users change): the Users list replaces the **Last login** column with an **Attention** column, worked out from Keycloak by the admin service: **Invitation pending** (no password set yet, invite inside its 72 h window), **Invite expired**, **Password reset pending** (a reset email was sent and no new password chosen yet) and **Email not verified**, each with a one-click resend ("Resend invite" / "Resend reset" / "Resend verification" — the same reset endpoint). The detail page shows the same badge and, for an invitation, words the action "Resend invitation". Facility scope is stored as a Keycloak attribute (and on the access token). Permission changes reach the gateway on its next timed reload. Users exist only in Keycloak, so a user's `id` is their Keycloak id, anyone created directly in Keycloak simply appears in the list (no import), and a system account is marked by the Keycloak attribute `cce_system`. The UI needed no code change for this. See `cce-admin-service/docs/design-keycloak-users.md`.
 
 ```
 ┌─ Users ──────────────────────────────────────────────── [+ New User] ─┐
@@ -38,7 +38,7 @@ needs an actual design pass rather than guessing at layout.
   (`POST /users/:id/reset-password`, confirm dialog — "an email will be sent, no password shown
   here").
 - **"Needs attention" indicator** (the `⚠ asmith` row above; since improve/keycloak-users it is the **Attention** column — see the
-  note at the top of this page): shown for an enabled person who cannot sign in yet or whose email is unverified. The admin service
+  note at the top of this page): shown for an enabled user who cannot sign in yet or whose email is unverified. The admin service
   works it out from Keycloak and returns it as the `attention` field (`INVITE_PENDING`, `INVITE_EXPIRED`, `RESET_PENDING`,
   `EMAIL_UNVERIFIED`; empty when nothing needs attention). Clicking it (or the row's reset action) resends the same invite email — same
   `POST /users/:id/reset-password` call every other row has, just surfaced more prominently here since it's actionable rather than routine
@@ -73,7 +73,7 @@ needs an actual design pass rather than guessing at layout.
   rolled back, so the admin just submits again; what was typed is kept.
 - Roles may be left empty (the server allows a user with no roles); the wireframe's `*` is not enforced.
 - **Only Username and Email are required** — like Keycloak, which requires only a username (the email stays required because the invitation and
-  every password reset is an email). First and last name are optional: a blank one is saved as "not set", and anywhere the person is named on
+  every password reset is an email). First and last name are optional: a blank one is saved as "not set", and anywhere the user is named on
   screen (Users list, detail heading, the "Deactivate …?" prompt, the "User created" message) the console falls back to their **username**
   (`lib/userName.ts`). On the Users list the username line under the name is shown only when there is a name to sit above it. Clearing a name in
   the Profile section and saving clears it in Keycloak.
@@ -128,9 +128,9 @@ needs an actual design pass rather than guessing at layout.
 └───────────────────────────────────────────────────────────────────┘
 ```
 
-- The **Menus** column shows the pages each role holds as chips (labels from `GET /menus`, one `GET /roles/:id/menus` per row, the
-  same query as the role's Menus tab). Insights pages and admin console tabs differ by colour and tooltip; a role with none says
-  "No menus", and a row whose menus could not be loaded shows a dash. The pages are fixed in code, so there is no separate
+- The **Menus** column shows the menus each role holds as chips (labels from `GET /menus`, one `GET /roles/:id/menus` per row, the
+  same query as the role's Menus tab). Insights menus and admin console tabs differ by colour and tooltip; a role with none says
+  "No menus", and a row whose menus could not be loaded shows a dash. The menus are fixed in code, so there is no separate
   Menus screen: menus are read here and changed on the role's Menus tab.
 - Each non-system row has an **Edit** link (to the role's page: Menus and Permissions tabs) and a **Delete** button; Delete asks for an explicit
   "Delete NAME? [Confirm delete] [Cancel]" in the row (no optimistic removal — the row disappears on
@@ -165,23 +165,23 @@ needs an actual design pass rather than guessing at layout.
 └────────────────────────────────────────────────────────────────────┘
 ```
 
-- The menu checklist lists every page a role can be given, grouped under **Insights** and **Admin console**, and is
+- The menu checklist lists every menu a role can be given, grouped under **Insights** and **Admin console**, and is
   editable on system roles too — except that the admin tabs follow the rules described under "Role-aware sidebar" below
   (greyed out / locked).
 - **Two independent tabs, two independent saves** — this is the UI expression of the "two axes"
   design in the backend (menus = soft/cosmetic control, permissions = hard/security control). Saving
   Menus never touches Permissions and vice versa.
-- Menus tab: flat checkbox list from `GET /menus` (the fixed list of pages), ticks from the role's **menu keys**
+- Menus tab: flat checkbox list from `GET /menus` (the fixed list of menus), ticks from the role's **menu keys**
   (`GET /roles/:id/menus` → `{ "menuKeys": ["dashboard", …] }`) (simplified from the PRD's NAV/DETAIL tree — see
   [cce-admin-service data dictionary §1.3](../../cce-admin-service/docs/data-dictionary.md#13-menus--console-screen-catalog)).
-  The admin service keeps a role's pages in Keycloak: each page is a menu role (`menu-<key>`) inside the role.
+  The admin service keeps a role's menus in Keycloak: each menu is a menu role (`menu-<key>`) inside the role.
 - **Save is disabled until the set actually changes** — diffed against the last-fetched state, not a
   dirty flag on individual checkboxes (F-13/F-14 milestone note). The payload sent on save is always
   the **complete** set of keys, never a partial diff: `PUT /roles/:id/menus` with `{ "menuKeys": [...] }`. A refusal
   (`409` menu rules, `404 MENU_NOT_FOUND`, `502 KEYCLOAK_ERROR`) shows its message under the list and keeps the
   unsaved ticks; a `403` shows inline.
 - **When a change shows.** Next to Save a short note says: *"People see a change in their menus within about 5
-  minutes, when their sign-in is next renewed, or as soon as they sign in again."* Both consoles read a person's menus
+  minutes, when their sign-in is next renewed, or as soon as they sign in again."* Both consoles read a user's menus
   from their login token, so a change reaches them at their next token renewal, not on the next click.
 - Permissions tab (`/roles/:id/permissions`): editable rows — method (GET/POST/PUT/PATCH/DELETE select),
   URI pattern (must start with `/`, no spaces), category, description — with add/remove. Client-side
@@ -196,13 +196,13 @@ needs an actual design pass rather than guessing at layout.
 
 ## Menus have no screen of their own (F-15, removed)
 
-F-15 was a read-only **Menus** tab listing the pages each console can show. It was removed: the list (keys, labels, paths,
+F-15 was a read-only **Menus** tab listing the menus each console can show. It was removed: the list (keys, labels, paths,
 icons and order) is fixed in the consoles' code and changes only with a release, so a screen for it added nothing. What an
-admin needs is *which role has which pages*, and that is on the **Roles** list (the Menus column, above) and, to change it, on
+admin needs is *which role has which menus*, and that is on the **Roles** list (the Menus column, above) and, to change it, on
 the role's **Menus tab**. `GET /menus` still exists: the role's Menus tab and the Roles list read the labels from it. An old
 `/menus` bookmark lands on the user's first allowed tab.
 
-The page keys and their Keycloak roles are unchanged (`menu-<key>` on `cce-insights-ui` for Insights pages, on `cce-admin-ui` for
+The menu keys and their Keycloak roles are unchanged (`menu-<key>` on `cce-insights-ui` for Insights menus, on `cce-admin-ui` for
 the admin tabs), except that `admin-menus` no longer exists.
 
 ---
@@ -221,8 +221,8 @@ the admin tabs), except that `admin-menus` no longer exists.
 
 - **Sidebar from the login token.** The console keeps a fixed list of its tabs — **Users**, **Roles**,
   **Protocols**, in that order, each with its icon (`UsersIcon`, `ShieldCheckIcon`, `DocumentTextIcon`) —
-  and shows the ones the person's token holds. Keycloak puts them there as the client roles `menu-admin-users`,
-  `menu-admin-roles`, `menu-admin-protocols` on `cce-admin-ui` (the roles a person's console roles
+  and shows the ones the user's token holds. Keycloak puts them there as the client roles `menu-admin-users`,
+  `menu-admin-roles`, `menu-admin-protocols` on `cce-admin-ui` (the roles a user's console roles
   contain). A `SUPER_ADMIN` sees all three; anyone else only the tabs their roles carry. The order is always the fixed one,
   whatever order the token lists them in, and a key this build has no tab for is ignored. No call to the admin service:
   the sidebar works even when the admin service is down. Each link's accessible name is just its label.
@@ -286,7 +286,7 @@ Insights
   gateway's CORS refusal, which hits upload and retire while list and detail still work — says the gateway blocked
   the request and the console's address is probably missing from its allowed origins, so it is not blamed on the role. After a successful upload the list shows
   "Uploaded <url> <version>". No optimistic UI: the list refetches after an upload or retire.
-- **Who sees and who may use it.** The **Protocols tab** appears for a role that has it ticked (at the person's next
+- **Who sees and who may use it.** The **Protocols tab** appears for a role that has it ticked (at the user's next
   token renewal); the **calls** work only if the role also has gateway permission rows for them. `SUPER_ADMIN` has both.
   Any other role needs a `SUPER_ADMIN` to tick the tab and add three rows on its Permissions tab (`GET /admin/v1/me`, `GET`
   and `POST /v1/protocol/protocol-definitions/**`; this console no longer calls `GET /admin/v1/me/menus`) — see

@@ -41,7 +41,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 One module per resource (`api/users.ts`, `api/roles.ts`, `api/menus.ts`), each a thin set of typed
 functions calling `request()` — no fetch calls outside `api/` (F-02). `api/menus.ts` only reads the fixed list of
-pages (`GET /menus`); a role's pages are `api/roles.ts`' `getRoleMenuKeys` / `replaceRoleMenus` (menu keys,
+menus (`GET /menus`); a role's menus are `api/roles.ts`' `getRoleMenuKeys` / `replaceRoleMenus` (menu keys,
 `{ "menuKeys": [...] }`). Nothing here calls `GET /me/menus`: the sidebar reads the login token
 ([architecture-overview.md §3](architecture-overview.md#3-application-architecture)).
 
@@ -122,7 +122,7 @@ MSW handlers in `src/mocks/handlers.ts` mirror the examples in
 bodies — in particular a handler that returns `502 KEYCLOAK_ERROR` on demand (toggleable per
 test) so the Keycloak-failure UI path is exercised without a real Keycloak dependency.
 
-The signed-in person's tabs are not an API call, so they are not in the handlers: tests set the token
+The signed-in user's tabs are not an API call, so they are not in the handlers: tests set the token
 (`test-utils/token.ts` — `setTokenMenuKeys`, and `renewTokenWith` for a renewal). There is deliberately no
 `GET /me/menus` handler, so a stray call fails the request.
 
