@@ -69,7 +69,7 @@ not internet-facing
   role → menu settings at startup (improve/keycloak-menus phase 3). Keycloak puts them in the access token through the User
   Client Role mapper of the realm's `roles` client scope, so the client needs that scope and full scope allowed (as
   locally); the sidebar shows nothing without them. Keep the realm's access token
-  lifespan short (300 s, design §4) so a menu change reaches people within about 5 minutes.
+  lifespan short (300 s, design §4) so a menu change reaches users within about 5 minutes.
 - At least one bootstrap `SUPER_ADMIN` user exists — see
   [cce-admin-service/docs/deployment-guide.md § First deploy](../../cce-admin-service/docs/deployment-guide.md#first-deploy-to-a-new-environment).
   There is no way to create the first user through this UI.

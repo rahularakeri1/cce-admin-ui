@@ -56,7 +56,7 @@ server: {
    [api-integration.md](api-integration.md#1-api-client).
 3. MSW handlers mirroring
    [cce-admin-service/docs/api-reference.md](../../cce-admin-service/docs/api-reference.md), including
-   a toggleable `KEYCLOAK_SYNC_FAILED` response.
+   a toggleable `KEYCLOAK_ERROR` response.
 4. App shell: sidebar from the menu keys in the login token (`menu-<key>` roles on `cce-admin-ui`; a role sees only the tabs it carries — see [architecture-overview.md §3](architecture-overview.md#3-application-architecture)) + header from `GET /me`. Milestone 8: the Protocols tab calls `cce-protocol-service` through the gateway — the dev server forwards `/v1/protocol` to the local gateway (`:8090`), which routes it to the protocol service on `:8091`.
 5. Screens in PRD milestone order: Roles (F2) → Permissions tab (F3) → Users (F4) → Menus (F5) — see
    [cce-admin-ui-subtasks.txt] for the exact dependency-ordered breakdown.
@@ -78,8 +78,9 @@ milestone done (same E2E gate as the backend).
 
 The page needs the whole chain, not just this app: Vite (`:3002`) → local gateway (`:8090`) → `cce-protocol-service`
 (`:8091`). Start the protocol service with `SERVER_PORT=8091 ./gradlew bootRun` and the gateway with
-`cce-admin-service/scripts/run-gateway-local.sh` (it routes `/v1/protocol/**`), run the gateway sync once after
-`cce-admin-service` has applied V5 (see that repo's developer-setup), and sign in as a `SUPER_ADMIN`. If the
+`cce-admin-service/scripts/run-gateway-local.sh` (it routes `/v1/protocol/**`), and sign in as a `SUPER_ADMIN` once
+`cce-admin-service` has applied its migrations (see that repo's developer-setup). The gateway re-reads its rules on its own
+timer, so nothing needs a restart. If the
 protocol service is stopped, the page says "Protocol service unavailable" (the gateway answers `500`). To try the
 upload, use a copy of `emr-service-protocol.json` with a **different `version`** — the original is usually already
 loaded — and retire only that copy: retiring a protocol stops it matching events.

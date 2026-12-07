@@ -99,18 +99,18 @@ describe("RoleDetailPage — Menus tab", () => {
     renderAt("/roles/r-2");
     await screen.findByLabelText(/Dashboard/);
     expect(
-      screen.getByText(/People see a change in their menus within about 5 minutes, .*or as soon as they sign in again/),
+      screen.getByText(/Users see a change in their menus within about 5 minutes, .*or as soon as they sign in again/),
     ).toBeInTheDocument();
   });
 
   it("shows a Keycloak failure on save (502) and keeps the unsaved selection", async () => {
-    mockDb.failNext = { status: 502, code: "KEYCLOAK_SYNC_FAILED", message: "Keycloak could not be updated; nothing was changed" };
+    mockDb.failNext = { status: 502, code: "KEYCLOAK_ERROR", message: "Keycloak could not be updated; nothing was changed" };
     renderAt("/roles/r-2");
     const user = userEvent.setup();
     await user.click(await screen.findByLabelText(/Facilities/));
     await user.click(saveButton());
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Keycloak could not be updated; nothing was changed");
+    expect(await screen.findByText("A call to Keycloak failed — nothing was saved.")).toBeInTheDocument();
     expect(screen.getByLabelText(/Facilities/)).toBeChecked();
     expect(saveButton()).toBeEnabled();
   });
@@ -192,7 +192,7 @@ describe("RoleDetailPage — Menus tab, admin tab rules (Milestone 7)", () => {
     expect(screen.getAllByText("Always on for Super Admin")).toHaveLength(mockDb.menus.length);
     expect(screen.getByText("Super Admin sees every menu, so nothing here can be turned off.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Save$/ })).not.toBeInTheDocument();
-    expect(screen.queryByText(/People see a change in their menus/)).not.toBeInTheDocument(); // nothing to save
+    expect(screen.queryByText(/Users see a change in their menus/)).not.toBeInTheDocument(); // nothing to save
   });
 
   it("another role keeps its insights menus editable and has a Save button", async () => {

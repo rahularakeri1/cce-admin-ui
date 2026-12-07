@@ -5,7 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ApiError } from "../api/client";
 import type { CreatedUser } from "../api/users";
 import { InlineForbidden } from "../components/InlineForbidden";
-import { SyncFailedNotice } from "../components/SyncFailedNotice";
+import { KeycloakErrorNotice } from "../components/KeycloakErrorNotice";
 import { useRoles } from "../hooks/useRoles";
 import { useCreateUser } from "../hooks/useUsers";
 import { displayName } from "../lib/userName";
@@ -15,7 +15,6 @@ export default function UserCreatePage() {
   const roles = useRoles();
   const create = useCreateUser();
   const [roleIds, setRoleIds] = useState<string[]>([]);
-  const [rolesError, setRolesError] = useState<string | null>(null);
   const [formError, setFormError] = useState<ApiError | null>(null);
   const [created, setCreated] = useState<CreatedUser | null>(null);
   const {
@@ -26,14 +25,11 @@ export default function UserCreatePage() {
     formState: { errors },
   } = useForm<CreateUserForm>({ resolver: zodResolver(createUserSchema) });
 
-  const toggleRole = (id: string) => {
-    setRolesError(null);
+  const toggleRole = (id: string) =>
     setRoleIds((current) => (current.includes(id) ? current.filter((r) => r !== id) : [...current, id]));
-  };
 
   const onSubmit = handleSubmit((values) => {
     setFormError(null);
-    setRolesError(null);
     create.mutate(
       { ...values, facilityScope: values.facilityScope?.trim() || undefined, roleIds },
       {
@@ -43,7 +39,6 @@ export default function UserCreatePage() {
           // Server-side outcomes surface on the field they're about, even though client validation passed.
           if (err.code === "EMAIL_IN_USE") setError("email", { type: "server", message: "A user with this email already exists" });
           else if (err.code === "USERNAME_IN_USE") setError("username", { type: "server", message: "This username is already taken" });
-          else if (err.code === "ROLE_NOT_SYNCED") setRolesError(err.message);
           else setFormError(err);
         },
       },
@@ -146,16 +141,11 @@ export default function UserCreatePage() {
               </li>
             ))}
           </ul>
-          {rolesError && (
-            <p role="alert" className="mt-1 text-sm text-red-700">
-              {rolesError}
-            </p>
-          )}
         </fieldset>
 
         {formError?.status === 403 && <InlineForbidden message="You can't create users." />}
-        {formError?.code === "KEYCLOAK_SYNC_FAILED" && <SyncFailedNotice variant="not-saved" />}
-        {formError && formError.status !== 403 && formError.code !== "KEYCLOAK_SYNC_FAILED" && (
+        {formError?.code === "KEYCLOAK_ERROR" && <KeycloakErrorNotice />}
+        {formError && formError.status !== 403 && formError.code !== "KEYCLOAK_ERROR" && (
           <p role="alert" className="text-sm text-red-700">
             {formError.message}
           </p>

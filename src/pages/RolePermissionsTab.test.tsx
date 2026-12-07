@@ -5,7 +5,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import RoleDetailPage from "./RoleDetailPage";
 import RolePermissionsTab from "./RolePermissionsTab";
-import { mockDb, syncState } from "../mocks/handlers";
+import { http, HttpResponse } from "msw";
+import { server } from "../mocks/server";
+import { mockDb } from "../mocks/handlers";
 
 function renderTab(roleId = "r-2", opts: { isSystem?: boolean } = {}) {
   if (roleId === "r-2") {
@@ -48,14 +50,13 @@ async function addRow(user: ReturnType<typeof userEvent.setup>, n: number, uri: 
 }
 
 describe("RolePermissionsTab", () => {
-  it("shows the saved rows, and an honest 'status unknown' until you save or re-sync", async () => {
+  it("shows the saved rows", async () => {
     mockDb.permissions["r-2"] = [{ id: 1, ...row("GET", "/v1/insights/**", "Read insights", "INSIGHTS") }];
     renderTab();
 
     expect(await screen.findByDisplayValue("/v1/insights/**")).toBeInTheDocument();
     expect(screen.getByDisplayValue("INSIGHTS")).toBeInTheDocument();
-    expect(screen.getByText(/Sync status unknown/)).toBeInTheDocument();
-    expect(screen.queryByText(/Synced with Keycloak/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Permissions saved.")).not.toBeInTheDocument();
   });
 
   it("keeps Save disabled until the rows differ from what was fetched", async () => {
@@ -71,7 +72,7 @@ describe("RolePermissionsTab", () => {
     expect(saveButton()).toBeDisabled();
   });
 
-  it("saves the COMPLETE set, then shows Synced from the server's response", async () => {
+  it("saves the COMPLETE set, then confirms it and shows the server's response", async () => {
     mockDb.permissions["r-2"] = [{ id: 1, ...row("GET", "/v1/keep/**") }];
     renderTab();
     const user = userEvent.setup();
@@ -85,58 +86,32 @@ describe("RolePermissionsTab", () => {
       row("GET", "/v1/keep/**"), // the untouched row is still sent
       row("POST", "/v1/events/**"),
     ]);
-    expect(await screen.findByText(/Synced with Keycloak/)).toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent("Permissions saved.");
     await waitFor(() => expect(saveButton()).toBeDisabled());
+    expect(screen.getByDisplayValue("/v1/events/**")).toBeInTheDocument();
+
+    // The confirmation goes as soon as the rows are edited again.
+    await user.type(screen.getByLabelText("Category, row 1"), "X");
+    expect(screen.queryByText("Permissions saved.")).not.toBeInTheDocument();
   });
 
-  it("on a sync failure keeps the saved rows and shows the shared retry notice (not a toast)", async () => {
-    syncState.permissionsSyncShouldFail = true;
+  it("on a Keycloak failure shows the shared 'nothing was saved' notice and keeps the unsaved rows", async () => {
+    server.use(
+      http.put("*/admin/v1/roles/:id/permissions", () =>
+        HttpResponse.json({ error: { code: "KEYCLOAK_ERROR", message: "Keycloak could not be read" } }, { status: 502 }),
+      ),
+    );
     renderTab();
     const user = userEvent.setup();
     await screen.findByText("No permissions yet.");
 
-    await addRow(user, 1, "/v1/saved/**");
+    await addRow(user, 1, "/v1/unsaved/**");
     await user.click(saveButton());
 
-    expect(await screen.findByText(/Sync failed — your change was saved/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Re-sync" })).toBeInTheDocument();
-    // The DB write survived: the row is still on screen, reloaded from the server.
-    expect(mockDb.permissions["r-2"]).toHaveLength(1);
-    expect(await screen.findByDisplayValue("/v1/saved/**")).toBeInTheDocument();
-    expect(screen.queryByText(/Synced with Keycloak/)).not.toBeInTheDocument();
-    syncState.permissionsSyncShouldFail = false;
-  });
-
-  it("Re-sync clears the failed state once gateway is back, without changing rows", async () => {
-    syncState.permissionsSyncShouldFail = true;
-    renderTab();
-    const user = userEvent.setup();
-    await screen.findByText("No permissions yet.");
-    await addRow(user, 1, "/v1/x/**");
-    await user.click(saveButton());
-    await screen.findByText(/Sync failed/);
-
-    await user.click(screen.getByRole("button", { name: "Re-sync" })); // still down
-    await waitFor(() => expect(mockDb.resyncCalls).toBe(1));
-    expect(await screen.findByText(/Sync failed/)).toBeInTheDocument();
-
-    syncState.permissionsSyncShouldFail = false; // gateway recovers
-    await user.click(screen.getByRole("button", { name: "Re-sync" }));
-
-    expect(await screen.findByText(/Synced with Keycloak/)).toBeInTheDocument();
-    expect(screen.queryByText(/Sync failed/)).not.toBeInTheDocument();
-    expect(mockDb.permissions["r-2"]).toHaveLength(1);
-  });
-
-  it("can Re-sync from the unknown state too", async () => {
-    renderTab();
-    const user = userEvent.setup();
-    await screen.findByText(/Sync status unknown/);
-
-    await user.click(screen.getByRole("button", { name: "Re-sync" }));
-
-    expect(await screen.findByText(/Synced with Keycloak/)).toBeInTheDocument();
-    expect(mockDb.resyncCalls).toBe(1);
+    expect(await screen.findByText(/A call to Keycloak failed — nothing was saved/)).toBeInTheDocument();
+    expect(screen.getByDisplayValue("/v1/unsaved/**")).toBeInTheDocument();
+    expect(saveButton()).toBeEnabled();
+    expect(screen.queryByText("Permissions saved.")).not.toBeInTheDocument();
   });
 
   it("validates rows client-side and sends nothing: bad pattern, empty pattern, duplicates", async () => {
@@ -187,7 +162,7 @@ describe("RolePermissionsTab", () => {
     await user.click(saveButton());
 
     expect(await screen.findByText(/Users still hold this role/)).toBeInTheDocument();
-    expect(screen.queryByText(/Synced with Keycloak/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Permissions saved.")).not.toBeInTheDocument();
   });
 
   it("renders a system role read-only: locked note, no inputs, no Save, no Add", async () => {

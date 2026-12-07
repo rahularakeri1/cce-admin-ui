@@ -8,7 +8,7 @@ import { format } from "date-fns";
 import { ApiError } from "../api/client";
 import type { User } from "../api/users";
 import { InlineForbidden } from "../components/InlineForbidden";
-import { SyncFailedNotice } from "../components/SyncFailedNotice";
+import { KeycloakErrorNotice } from "../components/KeycloakErrorNotice";
 import { useMe } from "../hooks/useMe";
 import { useReplaceUserRoles, useResetUserPassword, useSetUserStatus, useUpdateUser, useUser } from "../hooks/useUser";
 import { useRoles } from "../hooks/useRoles";
@@ -23,7 +23,7 @@ const secondary = "rounded-md border border-gray-300 px-3 py-1.5 text-sm font-me
 function ActionError({ error }: { error: unknown }) {
   if (!(error instanceof ApiError)) return null;
   if (error.status === 403) return <InlineForbidden message="You don't have permission for this action." />;
-  if (error.code === "KEYCLOAK_SYNC_FAILED") return <SyncFailedNotice variant="not-saved" />;
+  if (error.code === "KEYCLOAK_ERROR") return <KeycloakErrorNotice />;
   return (
     <p role="alert" className="text-sm text-red-700">
       {error.message}

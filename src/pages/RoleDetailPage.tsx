@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useParams } from "react-router-dom";
 import { LockClosedIcon } from "@heroicons/react/24/outline";
 import { ApiError } from "../api/client";
 import { InlineForbidden } from "../components/InlineForbidden";
+import { KeycloakErrorNotice } from "../components/KeycloakErrorNotice";
 import { SUPER_ADMIN_ONLY_MENU_KEYS, type Menu } from "../api/menus";
 import { useMenuCatalog } from "../hooks/useMenus";
 import { useRoleMenuKeys, useSaveRoleMenus } from "../hooks/useRoleMenus";
@@ -172,7 +173,8 @@ export function RoleMenusTab() {
       </div>
 
       {saveError?.status === 403 && <div className="mt-3"><InlineForbidden message="You can't change this role's menus." /></div>}
-      {saveError && saveError.status !== 403 && (
+      {saveError?.code === "KEYCLOAK_ERROR" && <div className="mt-3"><KeycloakErrorNotice /></div>}
+      {saveError && saveError.status !== 403 && saveError.code !== "KEYCLOAK_ERROR" && (
         <p role="alert" className="mt-3 text-sm text-red-700">
           {saveError.message}
         </p>
@@ -190,7 +192,7 @@ export function RoleMenusTab() {
           </button>
           {/* Menus travel in the login token, so a change shows when that token is next renewed. */}
           <p className="text-xs text-gray-500">
-            People see a change in their menus within about 5 minutes, when their sign-in is next renewed, or as soon
+            Users see a change in their menus within about 5 minutes, when their sign-in is next renewed, or as soon
             as they sign in again.
           </p>
         </div>

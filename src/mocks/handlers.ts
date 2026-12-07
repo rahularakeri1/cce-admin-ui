@@ -2,10 +2,9 @@ import { http, HttpResponse } from "msw";
 
 const BASE = "*/admin/v1";
 
-// Mirrors cce-admin-service/docs/api-reference.md's JSON examples. A toggleable flag lets tests
-// force the KEYCLOAK_SYNC_FAILED / warnings paths without a real backend (U4).
-export const syncState = {
-  permissionsSyncShouldFail: false,
+// Mirrors cce-admin-service/docs/api-reference.md's JSON examples. Toggleable flags let tests
+// force the KEYCLOAK_ERROR / warnings paths without a real backend (U4).
+export const failureFlags = {
   createUserEmailShouldFail: false, // invite email fails -> 201 + warnings
   createUserKeycloakShouldFail: false, // Keycloak down -> 502, nothing saved
 };
@@ -107,7 +106,6 @@ export const mockDb = {
   roleMenus: {} as Record<string, string[]>,
   menuLoadFailNext: null as { status: number; code: string; message: string } | null,
   users: [] as MockUser[],
-  unsyncedRoleIds: new Set<string>(),
   // The next call to any /users/:id action answers with this error, once — lets a test stage 409s/502s.
   failNext: null as { status: number; code: string; message: string } | null,
   lastUserPut: null as Record<string, unknown> | null,
@@ -121,7 +119,6 @@ export const mockDb = {
   // Names gateway already owns in api_permissions — the server refuses to create roles with them.
   reservedRoleNames: new Set(["COMPLIANCE_READ", "INSIGHTS_READ"]),
   lastPermissionsPut: null as { roleId: string; body: { permissions: MockPermission[] } } | null,
-  resyncCalls: 0,
   rolesInUse: new Set<string>(),
   lastMenusPut: null as { roleId: string; body: { menuKeys: string[] } } | null,
   nextRoleId: 2,
@@ -140,7 +137,6 @@ export function resetMockDb() {
   mockDb.roleMenus = {};
   mockDb.menuLoadFailNext = null;
   mockDb.users = [];
-  mockDb.unsyncedRoleIds = new Set();
   mockDb.failNext = null;
   mockDb.lastUserPut = null;
   mockDb.lastStatusPatch = null;
@@ -151,7 +147,6 @@ export function resetMockDb() {
   mockDb.nextUserId = 1;
   mockDb.permissions = {};
   mockDb.lastPermissionsPut = null;
-  mockDb.resyncCalls = 0;
   mockDb.rolesInUse = new Set();
   mockDb.lastMenusPut = null;
   mockDb.nextRoleId = 2;
@@ -161,9 +156,8 @@ export function resetMockDb() {
   mockDb.protocolUploadCalls = 0;
   mockDb.protocolListCalls = 0;
   mockDb.protocolFailNext = null;
-  syncState.permissionsSyncShouldFail = false;
-  syncState.createUserEmailShouldFail = false;
-  syncState.createUserKeycloakShouldFail = false;
+  failureFlags.createUserEmailShouldFail = false;
+  failureFlags.createUserKeycloakShouldFail = false;
 }
 
 /** Consumes mockDb.failNext, if a test staged one. */
@@ -304,21 +298,9 @@ export const handlers = [
     if (mockDb.users.some((u) => u.username === body.username.toLowerCase())) {
       return HttpResponse.json({ error: { code: "USERNAME_IN_USE", message: "Username already in use" } }, { status: 409 });
     }
-    const unsynced = body.roleIds.map((id) => mockDb.roles.find((r) => r.id === id)).filter((r) => r && mockDb.unsyncedRoleIds.has(r.id));
-    if (unsynced.length > 0) {
+    if (failureFlags.createUserKeycloakShouldFail) {
       return HttpResponse.json(
-        {
-          error: {
-            code: "ROLE_NOT_SYNCED",
-            message: `Role(s) not in Keycloak yet: ${unsynced.map((r) => r!.name).join(", ")} — open the role's Permissions tab and Save or Re-sync first`,
-          },
-        },
-        { status: 409 },
-      );
-    }
-    if (syncState.createUserKeycloakShouldFail) {
-      return HttpResponse.json(
-        { error: { code: "KEYCLOAK_SYNC_FAILED", message: "Keycloak user creation failed" } },
+        { error: { code: "KEYCLOAK_ERROR", message: "Keycloak user creation failed" } },
         { status: 502 },
       );
     }
@@ -331,11 +313,11 @@ export const handlers = [
       status: "ACTIVE",
       roles: body.roleIds.map((id) => mockDb.roles.find((r) => r.id === id)?.name ?? id).sort(),
       facilityScope: body.facilityScope ?? null,
-      attention: syncState.createUserEmailShouldFail ? "INVITE_EXPIRED" : "INVITE_PENDING",
+      attention: failureFlags.createUserEmailShouldFail ? "INVITE_EXPIRED" : "INVITE_PENDING",
       createdAt: new Date().toISOString(),
     };
     mockDb.users.push(user);
-    const warnings = syncState.createUserEmailShouldFail
+    const warnings = failureFlags.createUserEmailShouldFail
       ? ["Invitation email could not be sent — use Reset Password to resend"]
       : undefined;
     return HttpResponse.json({ data: user, ...(warnings ? { warnings } : {}) }, { status: 201 });
@@ -369,7 +351,7 @@ export const handlers = [
     const emailChanged = email !== user.email;
     Object.assign(user, { firstName: blankToNull(body.firstName), lastName: blankToNull(body.lastName), email, facilityScope: body.facilityScope ?? null });
     const warnings =
-      emailChanged && syncState.createUserEmailShouldFail
+      emailChanged && failureFlags.createUserEmailShouldFail
         ? ["The new email address was saved, but the verification email could not be sent — use Reset Password to resend"]
         : undefined;
     return HttpResponse.json({ data: user, ...(warnings ? { warnings } : {}) });
@@ -522,7 +504,6 @@ export const handlers = [
     HttpResponse.json({ data: { permissions: mockDb.permissions[params.id as string] ?? [] } }),
   ),
 
-  // Mirrors the real endpoint: rows are saved FIRST; a failed sync then answers 502 but keeps them.
   http.put(`${BASE}/roles/:id/permissions`, async ({ params, request }) => {
     const roleId = params.id as string;
     const role = mockDb.roles.find((r) => r.id === roleId);
@@ -541,26 +522,7 @@ export const handlers = [
       );
     }
     mockDb.permissions[roleId] = body.permissions.map((p, i) => ({ id: i + 1, ...p }));
-    if (syncState.permissionsSyncShouldFail) {
-      return HttpResponse.json(
-        { error: { code: "KEYCLOAK_SYNC_FAILED", message: "Sync to Keycloak failed" } },
-        { status: 502 },
-      );
-    }
-    return HttpResponse.json({ data: { permissions: mockDb.permissions[roleId], syncStatus: "SYNCED" } });
-  }),
-
-  http.post(`${BASE}/roles/:id/sync`, ({ params }) => {
-    mockDb.resyncCalls += 1;
-    if (syncState.permissionsSyncShouldFail) {
-      return HttpResponse.json(
-        { error: { code: "KEYCLOAK_SYNC_FAILED", message: "Sync to Keycloak failed" } },
-        { status: 502 },
-      );
-    }
-    return HttpResponse.json({
-      data: { permissions: mockDb.permissions[params.id as string] ?? [], syncStatus: "SYNCED" },
-    });
+    return HttpResponse.json({ data: { permissions: mockDb.permissions[roleId] } });
   }),
 
   // GET is all there is: the list is fixed in the service's code, so PUT /menus/:id and PUT /menus/order are gone (405).
