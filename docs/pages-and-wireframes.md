@@ -8,7 +8,7 @@ needs an actual design pass rather than guessing at layout.
 
 ## `/users` — Users List (F-10)
 
-> **Users and Keycloak** (cce-admin-service's Keycloak-users change): the Users list replaces the **Last login** column with an **Attention** column, worked out from Keycloak by the admin service: **Invitation pending** (no password set yet, invite inside its 72 h window), **Invite expired**, **Password reset pending** (a reset email was sent and no new password chosen yet) and **Email not verified**, each with a one-click resend ("Resend invite" / "Resend reset" / "Resend verification" — the same reset endpoint). The detail page shows the same badge and, for an invitation, words the action "Resend invitation". Facility scope is stored as a Keycloak attribute (and on the access token). Permission changes reach the gateway on its next timed reload. Users exist only in Keycloak, so a user's `id` is their Keycloak id, anyone created directly in Keycloak simply appears in the list (no import), and a system account is marked by the Keycloak attribute `cce_system`. The UI needed no code change for this. See `cce-admin-service/docs/architecture-overview.md` §9.12.
+> **Users and Keycloak** (cce-admin-service's Keycloak-users change): the Users list replaces the **Last login** column with an **Attention** column, worked out from Keycloak by the admin service: **Invitation pending** (no password set yet, invite inside its 72 h window), **Invite expired**, **Password reset pending** (a reset email was sent and no new password chosen yet) and **Email not verified**, each with a one-click resend ("Resend invite" / "Resend reset" / "Resend verification" — the same reset endpoint). The detail page shows the same badge and, for an invitation, words the action "Resend invitation". Facility scope is stored as a Keycloak attribute (and on the access token). Permission changes reach the gateway on its next timed reload. Users exist only in Keycloak, so a user's `id` is their Keycloak id, anyone created directly in Keycloak simply appears in the list (no import), and a system account is marked by the Keycloak attribute `cce_system`. The UI needed no code change for this. See `cce-admin-service/docs/architecture-overview.md` §3.1.
 
 ```
 ┌─ Users ──────────────────────────────────────────────── [+ New User] ─┐
@@ -173,7 +173,7 @@ needs an actual design pass rather than guessing at layout.
   Menus never touches Permissions and vice versa.
 - Menus tab: flat checkbox list from `GET /menus` (the fixed list of menus), ticks from the role's **menu keys**
   (`GET /roles/:id/menus` → `{ "menuKeys": ["dashboard", …] }`) (simplified from the PRD's NAV/DETAIL tree — see
-  [cce-admin-service architecture-overview.md §9.13](../../cce-admin-service/docs/architecture-overview.md#913-menus-come-from-the-login-token)).
+  [cce-admin-service architecture-overview.md §3.3](../../cce-admin-service/docs/architecture-overview.md#33-menus)).
   The admin service keeps a role's menus in Keycloak: each menu is a menu role (`menu-<key>`) inside the role.
 - **Save is disabled until the set actually changes** — diffed against the last-fetched state, not a
   dirty flag on individual checkboxes (F-13/F-14 milestone note). The payload sent on save is always
@@ -290,5 +290,5 @@ Insights
   token renewal); the **calls** work only if the role also has gateway permission rows for them. `SUPER_ADMIN` has both.
   Any other role needs a `SUPER_ADMIN` to tick the tab and add three rows on its Permissions tab (`GET /admin/v1/me`, `GET`
   and `POST /v1/protocol/protocol-definitions/**`; this console no longer calls `GET /admin/v1/me/menus`) — see
-  [cce-admin-service architecture-overview.md §9.9](../../cce-admin-service/docs/architecture-overview.md#99-milestones-78--role-aware-console-and-protocol-management).
+  [cce-admin-service architecture-overview.md §7](../../cce-admin-service/docs/architecture-overview.md#7-protocol-management).
 - Who uploaded or retired what is **not recorded** in this release (an open question — §9.10 there).

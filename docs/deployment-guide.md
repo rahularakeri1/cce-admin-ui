@@ -54,7 +54,7 @@ runtime flag to toggle; **each environment needs its own image build** (develope
 
 Routes `/admin/v1/*` to `gateway-service`, **not** directly to `cce-admin-service` — the service is
 not internet-facing
-([cce-admin-service/docs/architecture-overview.md §4](../../cce-admin-service/docs/architecture-overview.md#4-system-context)).
+([cce-admin-service/docs/architecture-overview.md §2](../../cce-admin-service/docs/architecture-overview.md#2-how-it-fits-with-the-other-services)).
 
 ## Prerequisites before first deploy
 

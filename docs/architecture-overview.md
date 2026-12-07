@@ -82,7 +82,7 @@ main.tsx (initAuth() runs and resolves BEFORE render — F-01)
 > `GET /me/menus?console=ADMIN`, so a role that carries only the Protocols tab sees only that tab. Phase 4 of
 > improve/keycloak-menus keeps that behaviour but reads the tabs **from the login token** instead of asking the admin
 > service. The separate **Menus** tab (a read-only list of the fixed menus) was then removed: the menus are static data, so
-> each role's menus are shown on the **Roles** list instead and edited on the role's Menus tab. See [cce-admin-service architecture-overview.md §9.13](../../cce-admin-service/docs/architecture-overview.md#913-menus-come-from-the-login-token).
+> each role's menus are shown on the **Roles** list instead and edited on the role's Menus tab. See [cce-admin-service architecture-overview.md §3.3](../../cce-admin-service/docs/architecture-overview.md#33-menus).
 
 **Who decides what.** Keycloak decides *which* tabs a user may see; this console's code decides how they look. Each tab
 is a Keycloak client role `menu-<key>` on the client `cce-admin-ui`, and a console role (e.g. `SUPER_ADMIN`) *contains*
@@ -175,7 +175,7 @@ sequenceDiagram
 **No optimistic updates anywhere (F-06).** Every mutation waits for the server and, on success, invalidates the
 relevant query or stores the server's own response — never what the client sent. Writes go to Keycloak and can fail
 midway (see the admin-service's
-[consistency model](../../cce-admin-service/docs/architecture-overview.md#7-consistency-model)) — an
+[consistency model](../../cce-admin-service/docs/architecture-overview.md#6-when-a-change-fails-half-way)) — an
 optimistic UI would show success for a request that then partially failed server-side.
 
 ### `KEYCLOAK_ERROR` gets its own component (F-05)
@@ -222,7 +222,7 @@ Role Detail → Permissions tab use it, and each keeps what was entered so tryin
 
 A role's Menus and Permissions tabs are **separate query keys** (not one combined "role detail"
 fetch) — the two axes are independently editable and independently saved
-([cce-admin-service architecture §2](../../cce-admin-service/docs/architecture-overview.md#2-why-two-independent-axes)),
+([cce-admin-service architecture §10.1](../../cce-admin-service/docs/architecture-overview.md#101-menus-and-permissions-are-set-separately)),
 so their caches should invalidate independently too.
 
 ## 7. Routing
@@ -251,7 +251,7 @@ Docker build-time `VITE_*` args (same pattern as `cce-insights-ui`) — see
 
 `/protocols` calls `cce-protocol-service` **directly through the gateway** with the user's own token — there is no
 `cce-admin-service` endpoint in between, so the gateway's route and the role's permission rows are the only gate
-(see [cce-admin-service architecture-overview.md §9.9](../../cce-admin-service/docs/architecture-overview.md#99-milestones-78--role-aware-console-and-protocol-management)).
+(see [cce-admin-service architecture-overview.md §7](../../cce-admin-service/docs/architecture-overview.md#7-protocol-management)).
 `api/protocolClient.ts` therefore decides by HTTP status: three different things can answer (the protocol
 service, the gateway's permission `403`, the gateway's *empty* `403` for a CORS-refused origin, and the gateway's bare
 `500` when the protocol service is down), and
