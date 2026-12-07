@@ -99,7 +99,7 @@ describe("RoleDetailPage — Menus tab", () => {
     renderAt("/roles/r-2");
     await screen.findByLabelText(/Dashboard/);
     expect(
-      screen.getByText(/People see a change in their menus within about 5 minutes, .*or as soon as they sign in again/),
+      screen.getByText(/Users see a change in their menus within about 5 minutes, .*or as soon as they sign in again/),
     ).toBeInTheDocument();
   });
 
@@ -192,7 +192,7 @@ describe("RoleDetailPage — Menus tab, admin tab rules (Milestone 7)", () => {
     expect(screen.getAllByText("Always on for Super Admin")).toHaveLength(mockDb.menus.length);
     expect(screen.getByText("Super Admin sees every menu, so nothing here can be turned off.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Save$/ })).not.toBeInTheDocument();
-    expect(screen.queryByText(/People see a change in their menus/)).not.toBeInTheDocument(); // nothing to save
+    expect(screen.queryByText(/Users see a change in their menus/)).not.toBeInTheDocument(); // nothing to save
   });
 
   it("another role keeps its insights menus editable and has a Save button", async () => {

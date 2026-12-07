@@ -192,7 +192,7 @@ export function RoleMenusTab() {
           </button>
           {/* Menus travel in the login token, so a change shows when that token is next renewed. */}
           <p className="text-xs text-gray-500">
-            People see a change in their menus within about 5 minutes, when their sign-in is next renewed, or as soon
+            Users see a change in their menus within about 5 minutes, when their sign-in is next renewed, or as soon
             as they sign in again.
           </p>
         </div>

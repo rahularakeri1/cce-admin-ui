@@ -154,7 +154,7 @@ needs an actual design pass rather than guessing at layout.
 │  ☑ Dashboard                                                      │
 │  ☑ Compliance                                                      │
 │  ☐ Ingestion                                                       │
-│  [Save] (disabled: no Δ)  People see a change in their menus      │
+│  [Save] (disabled: no Δ)  Users see a change in their menus       │
 │                           within about 5 minutes …                │
 ├────────────────────────────────────────────────────────────────────┤
 │ Permissions tab:                                                   │
@@ -180,7 +180,7 @@ needs an actual design pass rather than guessing at layout.
   the **complete** set of keys, never a partial diff: `PUT /roles/:id/menus` with `{ "menuKeys": [...] }`. A refusal
   (`409` menu rules, `404 MENU_NOT_FOUND`, `502 KEYCLOAK_ERROR`) shows its message under the list and keeps the
   unsaved ticks; a `403` shows inline.
-- **When a change shows.** Next to Save a short note says: *"People see a change in their menus within about 5
+- **When a change shows.** Next to Save a short note says: *"Users see a change in their menus within about 5
   minutes, when their sign-in is next renewed, or as soon as they sign in again."* Both consoles read a user's menus
   from their login token, so a change reaches them at their next token renewal, not on the next click.
 - Permissions tab (`/roles/:id/permissions`): editable rows — method (GET/POST/PUT/PATCH/DELETE select),
