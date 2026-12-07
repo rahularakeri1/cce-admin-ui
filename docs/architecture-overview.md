@@ -165,32 +165,26 @@ sequenceDiagram
         API-->>Hook: typed User
         Hook->>Hook: invalidate ['users'] query
         Hook-->>Page: success — navigate to /users
-    else 409 EMAIL_IN_USE / 502 KEYCLOAK_SYNC_FAILED
+    else 409 EMAIL_IN_USE / 502 KEYCLOAK_ERROR
         AS-->>API: { error: { code, message } }
         API-->>Hook: throws ApiError(code, message)
         Hook-->>Page: render inline by error.code (F-05)
     end
 ```
 
-**No optimistic updates anywhere (F-06).** Every mutation waits for the server and invalidates the
-relevant query on success rather than patching the cache client-side. Writes fan out to Keycloak and
-the gateway and can fail midway (see the admin-service's
+**No optimistic updates anywhere (F-06).** Every mutation waits for the server and, on success, invalidates the
+relevant query or stores the server's own response — never what the client sent. Writes go to Keycloak and can fail
+midway (see the admin-service's
 [consistency model](../../cce-admin-service/docs/architecture-overview.md#7-consistency-model)) — an
 optimistic UI would show success for a request that then partially failed server-side.
 
-### `KEYCLOAK_SYNC_FAILED` gets its own component (F-05)
+### `KEYCLOAK_ERROR` gets its own component (F-05)
 
-A `502 KEYCLOAK_SYNC_FAILED` must never render as a generic error toast — it needs its own message
-explaining what survived and the next step. What survived differs by operation, so the one shared
-component (`SyncFailedNotice`, not duplicated — milestone note, F-11/F-14) has two wordings:
-
-| `variant` | Used by | Meaning | Offers |
-|---|---|---|---|
-| `saved` (default) | Role Detail → Permissions tab | The edit **is** stored; only Keycloak is behind | **Re-sync** button |
-| `not-saved` | User-create form | The whole creation was **rolled back**; nothing was stored | Nothing to re-sync — submit the form again |
-
-Saying "your change was saved" after a rolled-back user creation would be false, hence the second
-wording rather than reusing the first.
+A `502 KEYCLOAK_ERROR` must never render as a generic error toast — it needs its own message
+saying what happened and the next step. It always means a call to Keycloak failed and nothing was saved, so the one
+shared component (`KeycloakErrorNotice`, not duplicated — milestone note, F-11/F-14) has one wording: nothing was
+saved, check that Keycloak is reachable, then try again. The user-create form, every user detail action and the
+Role Detail → Permissions tab use it, and each keeps what was entered so trying again is one click.
 
 ## 5. Error Handling
 
@@ -201,7 +195,7 @@ wording rather than reusing the first.
 | `403 FORBIDDEN` | Shown **inline on the screen that made the call** (F-04) — never a global error page, since a role may be allowed to view a list but not a specific action on it |
 | `404 USER_NOT_FOUND` / `ROLE_NOT_FOUND` / `MENU_NOT_FOUND` | "Not found" empty state on the detail page |
 | `409 DUPLICATE_ROLE_NAME` / `EMAIL_IN_USE` / `ROLE_IN_USE` / `SYSTEM_ROLE_IMMUTABLE` / `ADMIN_MENU_REQUIRED` / `SUPER_ADMIN_MENU_REQUIRED` / `ADMIN_MENU_SUPER_ADMIN_ONLY` | Inline, next to the field or action that caused it |
-| `502 KEYCLOAK_SYNC_FAILED` | Distinct component (§4) — never a generic toast |
+| `502 KEYCLOAK_ERROR` | Distinct component (§4) — never a generic toast |
 
 ## 6. State Management
 

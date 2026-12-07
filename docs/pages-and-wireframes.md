@@ -8,7 +8,7 @@ needs an actual design pass rather than guessing at layout.
 
 ## `/users` — Users List (F-10)
 
-> **Users and Keycloak** (cce-admin-service's Keycloak-users change): the Users list replaces the **Last login** column with an **Attention** column, worked out from Keycloak by the admin service: **Invitation pending** (no password set yet, invite inside its 72 h window), **Invite expired**, **Password reset pending** (a reset email was sent and no new password chosen yet) and **Email not verified**, each with a one-click resend ("Resend invite" / "Resend reset" / "Resend verification" — the same reset endpoint). The detail page shows the same badge and, for an invitation, words the action "Resend invitation". Facility scope is stored as a Keycloak attribute (and on the access token). Permission changes apply after a gateway restart (gateway-service loads them at startup). People exist only in Keycloak, so a user's `id` is their Keycloak id, anyone created directly in Keycloak simply appears in the list (no import), and a system account is marked by the Keycloak attribute `cce_system`. The UI needed no code change for this. See `cce-admin-service/docs/design-keycloak-users.md`.
+> **Users and Keycloak** (cce-admin-service's Keycloak-users change): the Users list replaces the **Last login** column with an **Attention** column, worked out from Keycloak by the admin service: **Invitation pending** (no password set yet, invite inside its 72 h window), **Invite expired**, **Password reset pending** (a reset email was sent and no new password chosen yet) and **Email not verified**, each with a one-click resend ("Resend invite" / "Resend reset" / "Resend verification" — the same reset endpoint). The detail page shows the same badge and, for an invitation, words the action "Resend invitation". Facility scope is stored as a Keycloak attribute (and on the access token). Permission changes reach the gateway on its next timed reload (every 15 s). People exist only in Keycloak, so a user's `id` is their Keycloak id, anyone created directly in Keycloak simply appears in the list (no import), and a system account is marked by the Keycloak attribute `cce_system`. The UI needed no code change for this. See `cce-admin-service/docs/design-keycloak-users.md`.
 
 ```
 ┌─ Users ──────────────────────────────────────────────── [+ New User] ─┐
@@ -68,17 +68,16 @@ needs an actual design pass rather than guessing at layout.
 ```
 
 - **Server outcomes land on the field they're about**, even when client-side validation passed:
-  `409 EMAIL_IN_USE` on Email, `409 USERNAME_IN_USE` on Username, `409 ROLE_NOT_SYNCED` under Roles
-  ("Role(s) not in Keycloak yet: X — open the role's Permissions tab and Save or Re-sync first").
-  `502 KEYCLOAK_SYNC_FAILED` shows the shared `SyncFailedNotice` in its **"nothing was saved"** wording
-  (the whole creation was rolled back, so there is no Re-sync — just submit again; what was typed is kept).
+  `409 EMAIL_IN_USE` on Email, `409 USERNAME_IN_USE` on Username.
+  `502 KEYCLOAK_ERROR` shows the shared `KeycloakErrorNotice` (**"nothing was saved"**): the whole creation was
+  rolled back, so the admin just submits again; what was typed is kept.
 - Roles may be left empty (the server allows a user with no roles); the wireframe's `*` is not enforced.
 - **Only Username and Email are required** — like Keycloak, which requires only a username (the email stays required because the invitation and
   every password reset is an email). First and last name are optional: a blank one is saved as "not set", and anywhere the person is named on
   screen (Users list, detail heading, the "Deactivate …?" prompt, the "User created" message) the console falls back to their **username**
   (`lib/userName.ts`). On the Users list the username line under the name is shown only when there is a name to sit above it. Clearing a name in
   the Profile section and saving clears it in Keycloak.
-- **Create posts once** — no separate "sync" step shown to the user; `POST /users` does Keycloak
+- **Create posts once** — no separate step shown to the user; `POST /users` does Keycloak
   provisioning, role assignment, the local insert, and triggers the invite email automatically,
   server-side, in one call (F-11). The submit button shows a pending state (no optimistic nav) until
   the `201` or an error returns.
@@ -97,7 +96,7 @@ needs an actual design pass rather than guessing at layout.
   with an explicit in-place confirm; **no Deactivate button on your own account**), **Password & invitation**
   ("Resend invitation" for a never-signed-in user, "Send password reset email" otherwise; confirm first; unavailable
   with the reason for an inactive user). Server refusals appear in the section they belong to —
-  `LAST_SUPER_ADMIN`, `ROLE_NOT_SYNCED`, `EMAIL_IN_USE` — and a `502` shows the shared "nothing was saved" notice
+  `LAST_SUPER_ADMIN`, `EMAIL_IN_USE` — and a `502` shows the shared "nothing was saved" notice
   with the entered values kept.
 - **System accounts are read-only.** For a user with `isSystem` (the bootstrap admin) the detail page shows a
   "System account" note, a **System** badge (also on the Users list), read-only profile fields, disabled role
@@ -110,7 +109,7 @@ needs an actual design pass rather than guessing at layout.
   state and error surface (F-11). Don't collapse these into a single "Save" that calls four
   endpoints silently; a partial failure (e.g. roles saved, status patch failed) needs to be visible
   per-action.
-- A `502 KEYCLOAK_SYNC_FAILED` on create shows the shared sync-failure component
+- A `502 KEYCLOAK_ERROR` on create shows the shared `KeycloakErrorNotice`
   (architecture-overview.md §4), not a generic toast — and does **not** clear the form, so the admin
   doesn't lose their input while deciding whether to retry.
 
@@ -162,7 +161,7 @@ needs an actual design pass rather than guessing at layout.
 │  Method  URI Pattern                  Category     Description    │
 │  GET     /v1/insights/compliance/**   COMPLIANCE   ...    [edit]  │
 │  [+ Add permission row]                                           │
-│  Status: ✓ synced          [Save]  [Re-sync]                      │
+│  [Save]  Permissions saved.                                       │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -179,7 +178,7 @@ needs an actual design pass rather than guessing at layout.
 - **Save is disabled until the set actually changes** — diffed against the last-fetched state, not a
   dirty flag on individual checkboxes (F-13/F-14 milestone note). The payload sent on save is always
   the **complete** set of keys, never a partial diff: `PUT /roles/:id/menus` with `{ "menuKeys": [...] }`. A refusal
-  (`409` menu rules, `404 MENU_NOT_FOUND`, `502 KEYCLOAK_SYNC_FAILED`) shows its message under the list and keeps the
+  (`409` menu rules, `404 MENU_NOT_FOUND`, `502 KEYCLOAK_ERROR`) shows its message under the list and keeps the
   unsaved ticks; a `403` shows inline.
 - **When a change shows.** Next to Save a short note says: *"People see a change in their menus within about 5
   minutes, when their sign-in is next renewed, or as soon as they sign in again."* Both consoles read a person's menus
@@ -190,13 +189,10 @@ needs an actual design pass rather than guessing at layout.
   until the rows differ from what was fetched and always sends the **complete** set. A **system role**
   (e.g. `SUPER_ADMIN`) shows its rows read-only with a lock note — no inputs, Add or Save. `409 ROLE_IN_USE`
   (emptying a role users still hold) shows inline.
-- The sync status line reflects only the last Save/Re-sync **in this browser session** — nothing is stored,
-  and gateway can't say whether a role exists in Keycloak:
-  **✓ Synced** (last Save/Re-sync succeeded) · **Sync failed** (the shared notice + Re-sync button; the rows
-  *are* saved, the tab reloads them from the server) · **Sync status unknown** on first load, with a
-  Re-sync link.
-- The failed state is the shared `SyncFailedNotice` (architecture-overview.md §4) with a manual **Re-sync**
-  button (`POST /roles/:id/sync`) — the same component the create-user flow reuses (F-05).
+- A successful save shows **Permissions saved.** under the buttons, and the rows are replaced by the server's response.
+  The note goes as soon as a row is edited again.
+- A `502 KEYCLOAK_ERROR` shows the shared `KeycloakErrorNotice` (architecture-overview.md §4): nothing was saved, and
+  the unsaved rows stay so the admin can save again (F-05).
 
 ## Menus have no screen of their own (F-15, removed)
 

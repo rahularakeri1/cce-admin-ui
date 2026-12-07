@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { delay, http, HttpResponse } from "msw";
 import { server } from "../mocks/server";
-import { mockDb, syncState } from "../mocks/handlers";
+import { mockDb, failureFlags } from "../mocks/handlers";
 import UserCreatePage from "./UserCreatePage";
 
 function renderPage() {
@@ -111,36 +111,21 @@ describe("UserCreatePage", () => {
     expect(screen.getByLabelText(/^Username/)).toHaveAttribute("aria-invalid", "true");
   });
 
-  it("explains an unsynced role on the roles field and points to the Permissions tab", async () => {
-    mockDb.unsyncedRoleIds.add("r-3");
-    renderPage();
-    const user = userEvent.setup();
-    await fill(user);
-    await user.click(await screen.findByLabelText(/DATA_OPS/));
-    await submit(user);
-
-    expect(await screen.findByText(/not in Keycloak yet: DATA_OPS/)).toBeInTheDocument();
-    expect(screen.getByText(/Permissions tab/)).toBeInTheDocument();
-    expect(mockDb.users).toHaveLength(0);
-  });
-
-  it("on a Keycloak failure shows the shared notice in its 'nothing was saved' wording — with no Re-sync", async () => {
-    syncState.createUserKeycloakShouldFail = true;
+  it("on a Keycloak failure shows the shared 'nothing was saved' notice", async () => {
+    failureFlags.createUserKeycloakShouldFail = true;
     renderPage();
     const user = userEvent.setup();
     await fill(user);
     await submit(user);
 
-    expect(await screen.findByText(/Keycloak sync failed — nothing was saved/)).toBeInTheDocument();
-    expect(screen.queryByText(/your change was saved/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Re-sync" })).not.toBeInTheDocument();
+    expect(await screen.findByText(/A call to Keycloak failed — nothing was saved/)).toBeInTheDocument();
     expect(mockDb.users).toHaveLength(0);
     // The form is still there with what was typed, so submitting again is one click.
     expect(screen.getByLabelText(/^Email/)).toHaveValue("mira@example.org");
   });
 
   it("still succeeds when only the invitation email failed, with a warning banner", async () => {
-    syncState.createUserEmailShouldFail = true;
+    failureFlags.createUserEmailShouldFail = true;
     renderPage();
     const user = userEvent.setup();
     await fill(user);
@@ -177,7 +162,7 @@ describe("UserCreatePage", () => {
     server.use(
       http.post("*/admin/v1/users", async () => {
         await delay(150);
-        return HttpResponse.json({ error: { code: "KEYCLOAK_SYNC_FAILED", message: "x" } }, { status: 502 });
+        return HttpResponse.json({ error: { code: "KEYCLOAK_ERROR", message: "x" } }, { status: 502 });
       }),
     );
     renderPage();

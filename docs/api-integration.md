@@ -99,15 +99,15 @@ try {
 } catch (e) {
   if (e instanceof ApiError) {
     if (e.code === 'EMAIL_IN_USE') setFieldError('email', 'Email already in use');
-    else if (e.code === 'KEYCLOAK_SYNC_FAILED') setShowSyncFailure(true); // shared component
+    else if (e.code === 'KEYCLOAK_ERROR') setShowKeycloakError(true); // shared component
     else setFormError(e.message);
   }
 }
 ```
 
-`KEYCLOAK_SYNC_FAILED` is handled by one shared component imported in both the user-create form and
-the Role Detail → Permissions tab (architecture-overview.md §4) — do not re-implement its copy/retry
-affordance per screen.
+`KEYCLOAK_ERROR` is handled by one shared component, `KeycloakErrorNotice`, imported by the user-create form, the
+user detail page and the Role Detail → Permissions tab (architecture-overview.md §4) — do not re-implement its copy
+per screen.
 
 ## 4. Auth Headers
 
@@ -119,8 +119,8 @@ resolves should not be possible, since `main.tsx` blocks render until login comp
 
 MSW handlers in `src/mocks/handlers.ts` mirror the examples in
 [api-reference.md](../../cce-admin-service/docs/api-reference.md) exactly, including error-code
-bodies — in particular a handler that returns `502 KEYCLOAK_SYNC_FAILED` on demand (toggleable per
-test) so the sync-failure UI path is exercised without a real Keycloak/gateway dependency.
+bodies — in particular a handler that returns `502 KEYCLOAK_ERROR` on demand (toggleable per
+test) so the Keycloak-failure UI path is exercised without a real Keycloak dependency.
 
 The signed-in person's tabs are not an API call, so they are not in the handlers: tests set the token
 (`test-utils/token.ts` — `setTokenMenuKeys`, and `renewTokenWith` for a renewal). There is deliberately no

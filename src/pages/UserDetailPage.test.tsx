@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { http, HttpResponse } from "msw";
 import { server } from "../mocks/server";
-import { mockDb, syncState, type MockUser } from "../mocks/handlers";
+import { mockDb, failureFlags, type MockUser } from "../mocks/handlers";
 import UserDetailPage from "./UserDetailPage";
 
 // /me (see handlers.ts) answers as user "u-1", so a user with id "u-1" is "yourself".
@@ -147,7 +147,7 @@ describe("UserDetailPage", () => {
 
   it("an email change whose verification email failed is a warning, not an error", async () => {
     seed();
-    syncState.createUserEmailShouldFail = true;
+    failureFlags.createUserEmailShouldFail = true;
     renderPage();
     const user = userEvent.setup();
     await screen.findByRole("heading", { name: "Mira Live" });
@@ -200,7 +200,7 @@ describe("UserDetailPage", () => {
     renderPage();
     const user = userEvent.setup();
     await screen.findByRole("heading", { name: "Mira Live" });
-    fail(502, "KEYCLOAK_SYNC_FAILED", "down");
+    fail(502, "KEYCLOAK_ERROR", "down");
 
     await user.clear(screen.getByLabelText("Facility"));
     await user.type(screen.getByLabelText("Facility"), "Huye");
@@ -245,22 +245,18 @@ describe("UserDetailPage", () => {
     expect(within(roles).getByLabelText(/DATA_OPS/)).toBeChecked();
   });
 
-  it("shows ROLE_NOT_SYNCED and LAST_SUPER_ADMIN on the roles section and keeps the unsaved choice", async () => {
+  it("shows LAST_SUPER_ADMIN on the roles section and keeps the unsaved choice", async () => {
     seed();
     renderPage();
     const user = userEvent.setup();
     await screen.findByRole("heading", { name: "Mira Live" });
     const roles = section("Roles");
 
-    fail(409, "ROLE_NOT_SYNCED", "Role(s) not in Keycloak yet: DATA_OPS — open the role's Permissions tab and Save or Re-sync first");
+    fail(409, "LAST_SUPER_ADMIN", "This is the last active SUPER_ADMIN; doing this would leave nobody able to administer the console");
     await user.click(await within(roles).findByLabelText(/DATA_OPS/));
     await user.click(within(roles).getByRole("button", { name: "Save roles" }));
-    expect(await within(roles).findByText(/not in Keycloak yet: DATA_OPS/)).toBeInTheDocument();
-    expect(within(roles).getByLabelText(/DATA_OPS/)).toBeChecked();
-
-    fail(409, "LAST_SUPER_ADMIN", "This is the last active SUPER_ADMIN; doing this would leave nobody able to administer the console");
-    await user.click(within(roles).getByRole("button", { name: "Save roles" }));
     expect(await within(roles).findByText(/last active SUPER_ADMIN/)).toBeInTheDocument();
+    expect(within(roles).getByLabelText(/DATA_OPS/)).toBeChecked();
   });
 
   // ---- status ---------------------------------------------------------------------------------
@@ -380,7 +376,7 @@ describe("UserDetailPage", () => {
     const user = userEvent.setup();
     await screen.findByRole("heading", { name: "Mira Live" });
     const pw = section("Password & invitation");
-    fail(502, "KEYCLOAK_SYNC_FAILED", "Keycloak failed while sending the invitation email: HTTP 500");
+    fail(502, "KEYCLOAK_ERROR", "Keycloak failed while sending the invitation email: HTTP 500");
 
     await user.click(within(pw).getByRole("button", { name: "Send password reset email" }));
     await user.click(within(pw).getByRole("button", { name: "Confirm send" }));

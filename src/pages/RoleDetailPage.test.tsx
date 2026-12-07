@@ -104,7 +104,7 @@ describe("RoleDetailPage — Menus tab", () => {
   });
 
   it("shows a Keycloak failure on save (502) and keeps the unsaved selection", async () => {
-    mockDb.failNext = { status: 502, code: "KEYCLOAK_SYNC_FAILED", message: "Keycloak could not be updated; nothing was changed" };
+    mockDb.failNext = { status: 502, code: "KEYCLOAK_ERROR", message: "Keycloak could not be updated; nothing was changed" };
     renderAt("/roles/r-2");
     const user = userEvent.setup();
     await user.click(await screen.findByLabelText(/Facilities/));

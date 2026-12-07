@@ -4,13 +4,8 @@ import { LockClosedIcon } from "@heroicons/react/24/outline";
 import { ApiError } from "../api/client";
 import { HTTP_METHODS, type HttpMethod, type Permission } from "../api/roles";
 import { InlineForbidden } from "../components/InlineForbidden";
-import { SyncFailedNotice } from "../components/SyncFailedNotice";
-import {
-  useRefreshRolePermissions,
-  useResyncRole,
-  useRolePermissions,
-  useSaveRolePermissions,
-} from "../hooks/useRolePermissions";
+import { KeycloakErrorNotice } from "../components/KeycloakErrorNotice";
+import { useRolePermissions, useSaveRolePermissions } from "../hooks/useRolePermissions";
 import { useRole } from "../hooks/useRoles";
 import { validatePermissionRows } from "../schemas/permission";
 
@@ -21,10 +16,6 @@ interface Row {
   description: string;
   category: string;
 }
-
-// Last known gateway-sync outcome in THIS browser session. Nothing is stored server-side and
-// gateway can't tell us whether a role exists in Keycloak, so a fresh load is honestly "unknown".
-type SyncState = "unknown" | "synced" | "failed";
 
 const toRows = (perms: Permission[], nextKey: () => number): Row[] =>
   perms.map((p) => ({
@@ -46,13 +37,11 @@ export default function RolePermissionsTab() {
   const role = useRole(id);
   const saved = useRolePermissions(id);
   const save = useSaveRolePermissions(id);
-  const resync = useResyncRole(id);
-  const cache = useRefreshRolePermissions(id);
 
   const keyCounter = useRef(0);
   const nextKey = () => ++keyCounter.current;
   const [draft, setDraft] = useState<Row[] | null>(null);
-  const [syncState, setSyncState] = useState<SyncState>("unknown");
+  const [justSaved, setJustSaved] = useState(false);
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
   const [serverError, setServerError] = useState<ApiError | null>(null);
 
@@ -71,6 +60,7 @@ export default function RolePermissionsTab() {
     setDraft(next);
     setRowErrors({});
     setServerError(null);
+    setJustSaved(false);
   }
   const update = (key: number, patch: Partial<Row>) => edit(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const remove = (key: number) => edit(rows.filter((r) => r.key !== key));
@@ -84,6 +74,7 @@ export default function RolePermissionsTab() {
       return;
     }
     setServerError(null);
+    setJustSaved(false);
     // Always the COMPLETE set, never a diff.
     const payload: Permission[] = rows.map((r) => ({
       httpMethod: r.httpMethod,
@@ -92,28 +83,13 @@ export default function RolePermissionsTab() {
       category: r.category.trim() || null,
     }));
     save.mutate(payload, {
-      onSuccess: (result) => {
-        cache.set(result.permissions);
+      onSuccess: () => {
         setDraft(null);
-        setSyncState("synced");
+        setJustSaved(true);
       },
       onError: (err) => {
-        if (err instanceof ApiError && err.code === "KEYCLOAK_SYNC_FAILED") {
-          // The rows ARE saved — only Keycloak is behind. Reload them from the server, show the retry.
-          cache.refetch().then(() => setDraft(null));
-          setSyncState("failed");
-        } else if (err instanceof ApiError) {
-          setServerError(err);
-        }
+        if (err instanceof ApiError) setServerError(err);
       },
-    });
-  }
-
-  function onResync() {
-    setServerError(null);
-    resync.mutate(undefined, {
-      onSuccess: () => setSyncState("synced"),
-      onError: () => setSyncState("failed"),
     });
   }
 
@@ -233,7 +209,12 @@ export default function RolePermissionsTab() {
           <InlineForbidden message="You can't change this role's permissions." />
         </div>
       )}
-      {serverError && serverError.status !== 403 && (
+      {serverError?.code === "KEYCLOAK_ERROR" && (
+        <div className="mt-3">
+          <KeycloakErrorNotice />
+        </div>
+      )}
+      {serverError && serverError.status !== 403 && serverError.code !== "KEYCLOAK_ERROR" && (
         <p role="alert" className="mt-3 text-sm text-red-700">
           {serverError.message}
         </p>
@@ -259,27 +240,11 @@ export default function RolePermissionsTab() {
         </div>
       )}
 
-      <div className="mt-5" aria-live="polite">
-        {syncState === "synced" && (
-          <p className="inline-flex items-center rounded-full bg-green-50 px-3 py-1 text-sm font-medium text-green-800">
-            ✓ Synced with Keycloak
-          </p>
-        )}
-        {syncState === "failed" && <SyncFailedNotice onRetry={onResync} retrying={resync.isPending} />}
-        {syncState === "unknown" && !isSystem && (
-          <p className="text-sm text-gray-600">
-            Sync status unknown — Save or Re-sync to confirm Keycloak is up to date.{" "}
-            <button
-              type="button"
-              onClick={onResync}
-              disabled={resync.isPending}
-              className="font-medium text-blue-700 hover:underline disabled:opacity-50"
-            >
-              {resync.isPending ? "Re-syncing…" : "Re-sync"}
-            </button>
-          </p>
-        )}
-      </div>
+      {justSaved && (
+        <p role="status" className="mt-3 text-sm text-green-700">
+          Permissions saved.
+        </p>
+      )}
     </div>
   );
 }

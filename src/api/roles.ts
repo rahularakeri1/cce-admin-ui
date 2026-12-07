@@ -59,15 +59,13 @@ export interface Permission {
 
 export interface PermissionsResult {
   permissions: Permission[];
-  /** "SYNCED" only on a response that follows a successful gateway sync. */
-  syncStatus?: "SYNCED";
 }
 
 export async function getRolePermissions(id: string): Promise<Permission[]> {
   return (await request<PermissionsResult>(`/roles/${id}/permissions`)).data.permissions;
 }
 
-/** Saves the complete set. A 502 KEYCLOAK_SYNC_FAILED means the rows ARE saved but the sync failed. */
+/** Saves the complete set and returns it as stored. */
 export async function replaceRolePermissions(id: string, permissions: Permission[]): Promise<PermissionsResult> {
   const body = permissions.map(({ httpMethod, uriPattern, description, category }) => ({
     httpMethod,
@@ -83,7 +81,3 @@ export async function replaceRolePermissions(id: string, permissions: Permission
   ).data;
 }
 
-/** Re-runs the gateway sync without changing any row. */
-export async function resyncRole(id: string): Promise<PermissionsResult> {
-  return (await request<PermissionsResult>(`/roles/${id}/sync`, { method: "POST" })).data;
-}

@@ -45,8 +45,9 @@ ARCHITECTURE SUMMARY (must be understood before reading sub-tasks)
   - TWO INDEPENDENT TABS on Role Detail (Menus, Permissions) — two separate
     save actions, two separate query keys, never combined into one "Save"
     button.
-  - KEYCLOAK_SYNC_FAILED gets ONE shared component, reused on the user-create
-    form and the Permissions tab — never a generic error toast.
+  - KEYCLOAK_ERROR gets ONE shared component, reused on the user-create
+    form, the user detail page and the Permissions tab — never a generic
+    error toast. (It was KEYCLOAK_SYNC_FAILED until U21.)
   - CONTRACT-FIRST: build against MSW mirroring
     ../cce-admin-service/docs/api-reference.md until the real backend's
     corresponding sub-task (see cce-admin-service-subtasks.txt) is merged,
@@ -271,7 +272,7 @@ ACCEPTANCE CRITERIA:
     against itself)
 
 ================================================================================
-SUB-TASK U8: Role Detail — Permissions Tab & Re-sync
+SUB-TASK U8: Role Detail — Permissions Tab & Re-sync  [Re-sync and sync badge REMOVED by U21]
 ================================================================================
 
 DESCRIPTION:
@@ -580,6 +581,23 @@ SUB-TASK U20: Menus From the Login Token                             (~4 hours) 
   5. VITE_MENU_ROLES_CLIENT in .env.example and the env typings; MSW handlers in the new shapes (no /me/menus).
   ACCEPTANCE: the sidebar follows the token (fixed order, unknown keys and other clients ignored) and redraws on a
   renewal; no GET /me/menus call; the role Menus tab saves { menuKeys }; the Menus screen has nothing to edit;
+  tests, lint and tsc -b pass.
+
+SUB-TASK U21: Remove the Permissions Sync                            (~1.5 hours)  [DONE - improve/remove-permission-sync]
+  Needs the backend's matching change: roles are created in Keycloak directly, so PUT /roles/:id/permissions has no
+  Keycloak step after saving (no syncStatus, no "502 but saved"), POST /roles/:id/sync is gone, and
+  KEYCLOAK_SYNC_FAILED is renamed KEYCLOAK_ERROR (still 502; always "nothing was saved"). ROLE_NOT_SYNCED no longer
+  exists. Docs: docs/architecture-overview.md §4, docs/pages-and-wireframes.md (/users/new, /roles/:id).
+  1. Permissions tab: no sync badge, "status unknown" line or Re-sync; a save shows "Permissions saved."; a
+     KEYCLOAK_ERROR shows the shared notice and keeps the unsaved rows.
+  2. components/SyncFailedNotice.tsx renamed KeycloakErrorNotice.tsx, one wording ("nothing was saved"), no retry
+     button; used by the user-create form, the user detail page and the Permissions tab.
+  3. api/roles.ts and hooks/useRolePermissions.ts: resyncRole / useResyncRole and syncStatus removed; the save hook
+     stores the server's response in the cache.
+  4. User create: the ROLE_NOT_SYNCED message under Roles removed.
+  5. MSW: the /sync handler, the permissions failure flag, unsyncedRoleIds and ROLE_NOT_SYNCED removed; syncState
+     renamed failureFlags.
+  ACCEPTANCE: no Re-sync anywhere; KEYCLOAK_ERROR shows the shared notice on every screen that used the old one;
   tests, lint and tsc -b pass.
 
 ================================================================================
