@@ -1,5 +1,5 @@
 // The ONE shared component for KEYCLOAK_ERROR — reused on the user-create form (F-11), every user
-// edit/status/role change, and the Permissions tab (F-14). Never a generic toast (F-05).
+// edit/status/role change, and a role's Menus and Permissions tabs (F-14). Never a generic toast (F-05).
 // A KEYCLOAK_ERROR always means nothing was saved, so the only advice is to try again.
 export function KeycloakErrorNotice() {
   return (

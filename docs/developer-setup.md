@@ -79,8 +79,8 @@ milestone done (same E2E gate as the backend).
 The page needs the whole chain, not just this app: Vite (`:3002`) → local gateway (`:8090`) → `cce-protocol-service`
 (`:8091`). Start the protocol service with `SERVER_PORT=8091 ./gradlew bootRun` and the gateway with
 `cce-admin-service/scripts/run-gateway-local.sh` (it routes `/v1/protocol/**`), and sign in as a `SUPER_ADMIN` once
-`cce-admin-service` has applied V5 (see that repo's developer-setup). The gateway re-reads its rules every 15 s, so
-nothing needs a restart. If the
+`cce-admin-service` has applied its migrations (see that repo's developer-setup). The gateway re-reads its rules on its own
+timer, so nothing needs a restart. If the
 protocol service is stopped, the page says "Protocol service unavailable" (the gateway answers `500`). To try the
 upload, use a copy of `emr-service-protocol.json` with a **different `version`** — the original is usually already
 loaded — and retire only that copy: retiring a protocol stops it matching events.

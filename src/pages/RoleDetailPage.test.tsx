@@ -110,7 +110,7 @@ describe("RoleDetailPage — Menus tab", () => {
     await user.click(await screen.findByLabelText(/Facilities/));
     await user.click(saveButton());
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Keycloak could not be updated; nothing was changed");
+    expect(await screen.findByText("A call to Keycloak failed — nothing was saved.")).toBeInTheDocument();
     expect(screen.getByLabelText(/Facilities/)).toBeChecked();
     expect(saveButton()).toBeEnabled();
   });
