@@ -82,7 +82,7 @@ main.tsx (initAuth() runs and resolves BEFORE render — F-01)
 > `GET /me/menus?console=ADMIN`, so a role that carries only the Protocols tab sees only that tab. Phase 4 of
 > improve/keycloak-menus keeps that behaviour but reads the tabs **from the login token** instead of asking the admin
 > service. The separate **Menus** tab (a read-only list of the fixed menus) was then removed: the menus are static data, so
-> each role's menus are shown on the **Roles** list instead and edited on the role's Menus tab. See [cce-admin-service design-keycloak-menus.md](../../cce-admin-service/docs/design-keycloak-menus.md).
+> each role's menus are shown on the **Roles** list instead and edited on the role's Menus tab. See [cce-admin-service architecture-overview.md §9.13](../../cce-admin-service/docs/architecture-overview.md#913-menus-come-from-the-login-token).
 
 **Who decides what.** Keycloak decides *which* tabs a user may see; this console's code decides how they look. Each tab
 is a Keycloak client role `menu-<key>` on the client `cce-admin-ui`, and a console role (e.g. `SUPER_ADMIN`) *contains*

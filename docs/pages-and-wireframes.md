@@ -173,7 +173,7 @@ needs an actual design pass rather than guessing at layout.
   Menus never touches Permissions and vice versa.
 - Menus tab: flat checkbox list from `GET /menus` (the fixed list of menus), ticks from the role's **menu keys**
   (`GET /roles/:id/menus` → `{ "menuKeys": ["dashboard", …] }`) (simplified from the PRD's NAV/DETAIL tree — see
-  [cce-admin-service design-keycloak-menus.md](../../cce-admin-service/docs/design-keycloak-menus.md)).
+  [cce-admin-service architecture-overview.md §9.13](../../cce-admin-service/docs/architecture-overview.md#913-menus-come-from-the-login-token)).
   The admin service keeps a role's menus in Keycloak: each menu is a menu role (`menu-<key>`) inside the role.
 - **Save is disabled until the set actually changes** — diffed against the last-fetched state, not a
   dirty flag on individual checkboxes (F-13/F-14 milestone note). The payload sent on save is always
