@@ -67,7 +67,7 @@ same way.
 
 ```
 main.tsx            signs in with Keycloak, then renders
-└── App.tsx         sidebar from the login token (§4) + header from GET /me
+└── App.tsx         sidebar and header from the login token (§4)
     ├── /users            UsersListPage
     ├── /users/new        UserCreatePage
     ├── /users/:id        UserDetailPage
@@ -83,9 +83,8 @@ main.tsx            signs in with Keycloak, then renders
 A route exists only for the tabs the user has. Any other URL, and `/`, redirects to the user's first allowed tab, which
 is their landing page. Every screen is described in [pages-and-wireframes.md](pages-and-wireframes.md).
 
-The header shows `Signed in as <username> (<roles>)` from `GET /me`. If `/me` answers `403` (the user is disabled or
-unknown in Keycloak), it says the account has no access to the admin console; on any other error it says the profile
-could not be loaded. The header never decides what the sidebar shows.
+The header shows `Signed in as <username>`, read from the access token's `preferred_username`, the same way the
+Insights UI does. The console does not call the admin service to learn who is signed in.
 
 ## 4. The sidebar comes from the login token
 
@@ -210,7 +209,7 @@ The full list of codes is in
 | Server data | TanStack Query | Users, roles, menus, permissions, protocols |
 | Form input | React Hook Form + Zod | Create and edit forms |
 | The user's tabs | The access token (`auth/keycloak.ts`) | Sidebar and routes (§4); updates on every token renewal |
-| The signed-in user | `GET /me` | Header only |
+| The signed-in user | The access token (`auth/keycloak.ts`) | Header (`preferred_username`), and the "is this my own account?" check on the user detail screen (`sub`) |
 | Screen state | `useState` | Applied filters, open confirm dialogs |
 
 Query keys:
@@ -223,7 +222,6 @@ Query keys:
 ['roles', roleId, 'menus']
 ['roles', roleId, 'permissions']
 ['menus']
-['me']
 ```
 
 A role's menus and its permissions have **separate keys**, because they are edited and saved separately

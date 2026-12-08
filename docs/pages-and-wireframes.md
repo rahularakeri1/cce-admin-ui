@@ -107,7 +107,7 @@ state and error message, so a failure in one never hides the others.
 |---|---|---|
 | **Profile** | First and last name, email, facility scope. The username is shown as permanent. Save is enabled only after a change. Changing the email shows a hint that it will be marked unverified and a verification email sent | `PUT /users/:id` |
 | **Roles** | A checklist; Save sends the complete set and is enabled only after a change | `PUT /users/:id/roles` |
-| **Status** | Deactivate or Reactivate, with a confirmation in place. There is no Deactivate button on the user's own account | `PATCH /users/:id/status` |
+| **Status** | Deactivate or Reactivate, with a confirmation in place. There is no Deactivate button on the user's own account (the user's id compared with the token's `sub`) | `PATCH /users/:id/status` |
 | **Password & invitation** | "Resend invitation" for a user who never set a password, "Send password reset email" otherwise. Asks first. Not available for an inactive user, with the reason shown | `POST /users/:id/reset-password` |
 
 - Server refusals appear in the section that made the call, for example `LAST_SUPER_ADMIN` under Roles or Status and
@@ -237,8 +237,7 @@ user's token. No admin-service endpoint sits in between.
   After an upload or retire the list is fetched again. A successful upload shows "Uploaded <url> <version>. It is ACTIVE and matching new events."
 - **Who can use it.** The Protocols tab appears for a role that holds it; the calls work only if the role also has
   gateway rules for them. `SUPER_ADMIN` has both. For any other role, a `SUPER_ADMIN` ticks Protocols on its Menus tab
-  and adds three rules on its Permissions tab: `GET /admin/v1/me`, and `GET` and
-  `POST /v1/protocol/protocol-definitions/**`. See
+  and adds two rules on its Permissions tab: `GET` and `POST /v1/protocol/protocol-definitions/**`. See
   [cce-admin-service architecture-overview.md §7](../../cce-admin-service/docs/architecture-overview.md#7-protocol-management).
 - The protocol service does not record who uploaded or retired a protocol.
 
