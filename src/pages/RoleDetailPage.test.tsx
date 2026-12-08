@@ -99,7 +99,7 @@ describe("RoleDetailPage — Menus tab", () => {
     renderAt("/roles/r-2");
     await screen.findByLabelText(/Dashboard/);
     expect(
-      screen.getByText(/Users see a change in their menus within about 5 minutes, .*or as soon as they sign in again/),
+      screen.getByText(/Users see a change in their menus when their sign-in is next renewed, .*or when they sign in again/),
     ).toBeInTheDocument();
   });
 

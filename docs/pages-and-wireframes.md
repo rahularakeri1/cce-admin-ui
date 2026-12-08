@@ -1,294 +1,251 @@
-# Pages & Wireframes — Admin UI
+# Pages and Wireframes — Admin UI
 
-Textual wireframes for the six screens in F-10…F-15 of `CCE_Admin_Module_PRD.pdf`. No visual mockups
-exist yet — these are structural descriptions to build against, not pixel specs. Flag anything that
-needs an actual design pass rather than guessing at layout.
+What each screen of the admin console shows and does. The wireframes are structural sketches, not pixel designs. The
+endpoints behind each screen are in
+[cce-admin-service api-reference.md](../../cce-admin-service/docs/api-reference.md).
 
----
+## Contents
 
-## `/users` — Users List (F-10)
+- [1. Sidebar and landing](#1-sidebar-and-landing)
+- [2. Users](#2-users)
+  - [2.1 Users list (`/users`)](#21-users-list-users)
+  - [2.2 New user (`/users/new`)](#22-new-user-usersnew)
+  - [2.3 User detail (`/users/:id`)](#23-user-detail-usersid)
+- [3. Roles](#3-roles)
+  - [3.1 Roles list (`/roles`)](#31-roles-list-roles)
+  - [3.2 Role detail (`/roles/:id`)](#32-role-detail-rolesid)
+- [4. Protocols](#4-protocols)
+- [5. Rules for every screen](#5-rules-for-every-screen)
 
-> **Users and Keycloak** (cce-admin-service's Keycloak-users change): the Users list replaces the **Last login** column with an **Attention** column, worked out from Keycloak by the admin service: **Invitation pending** (no password set yet, invite inside its 72 h window), **Invite expired**, **Password reset pending** (a reset email was sent and no new password chosen yet) and **Email not verified**, each with a one-click resend ("Resend invite" / "Resend reset" / "Resend verification" — the same reset endpoint). The detail page shows the same badge and, for an invitation, words the action "Resend invitation". Facility scope is stored as a Keycloak attribute (and on the access token). Permission changes reach the gateway on its next timed reload. Users exist only in Keycloak, so a user's `id` is their Keycloak id, anyone created directly in Keycloak simply appears in the list (no import), and a system account is marked by the Keycloak attribute `cce_system`. The UI needed no code change for this. See `cce-admin-service/docs/architecture-overview.md` §3.1.
+## 1. Sidebar and landing
 
-```
-┌─ Users ──────────────────────────────────────────────── [+ New User] ─┐
-│ [Search...] [Status ▾] [Role ▾] [Facility ▾]                          │
-├─────────────────────────────────────────────────────────────────────┤
-│ Username   Email            Status    Roles         Facility  Last   │
-│                                                                Login  │
-│ jdoe       jdoe@moh.rw       ACTIVE    FACILITY_ADMIN  Kigali  2d ago │
-│ asmith  ⚠ asmith@moh.rw      ACTIVE    FACILITY_ADMIN  Huye    —      │
-│ ...                                                [view][edit][⋯]   │
-├─────────────────────────────────────────────────────────────────────┤
-│                                              ◂ 1 2 3 … ▸  20/page ▾  │
-└─────────────────────────────────────────────────────────────────────┘
-```
+- **Tabs from the login token.** The console has three tabs, always in this order: **Users**, **Roles**, **Protocols**.
+  A user sees the ones their token holds (the client roles `menu-admin-users`, `menu-admin-roles` and
+  `menu-admin-protocols` on `cce-admin-ui`). A `SUPER_ADMIN` sees all three; any other role sees only the tabs it holds.
+  The sidebar never asks the admin service, so it works even when that service is down. See
+  [architecture-overview.md §4](architecture-overview.md#4-the-sidebar-comes-from-the-login-token).
+- **Landing.** After sign-in a user lands on their first allowed tab. A URL for a tab they don't have redirects there too.
+- **No tabs.** A user whose token holds no tab sees "No access to the admin console" with a Sign out button.
+- **When a change shows.** A tab added to or removed from a user's role shows at their next token renewal: straight away
+  when they come back to the browser tab, or when they sign in again. No reload is needed.
+- Hiding a tab is convenience, not security: the server still refuses calls the user may not make.
 
-- **Row actions are deliberately light.** The name links to the detail page (`/users/:id`), where every action
-  lives. The one thing surfaced on the list is **Resend invite** on a "needs attention" row (same
-  `POST /users/:id/reset-password` as the detail page; shows "Invitation sent" or the error inline).
-  Activate/deactivate and role changes are *not* on the list — they need the detail page's room for confirms
-  and errors. The wireframe's `[view][edit][⋯]` column is therefore just the name link.
-- Filters (`status`, `role`, `facility`, `q`) map directly to `GET /users` query params — server-side,
-  not client-filtered. They are applied with an **Apply** button (and cleared with **Reset**), not live
-  on every keystroke, so typing a search doesn't fire a request per character. `q` matches name,
-  username or email, case-insensitively.
-- Row actions: **view** (→ `/users/:id`), **edit** (→ `/users/:id`), **activate/deactivate**
-  (`PATCH /users/:id/status`, confirm dialog), **reset password**
-  (`POST /users/:id/reset-password`, confirm dialog — "an email will be sent, no password shown
-  here").
-- **"Needs attention" indicator** (the `⚠ asmith` row above; since improve/keycloak-users it is the **Attention** column — see the
-  note at the top of this page): shown for an enabled user who cannot sign in yet or whose email is unverified. The admin service
-  works it out from Keycloak and returns it as the `attention` field (`INVITE_PENDING`, `INVITE_EXPIRED`, `RESET_PENDING`,
-  `EMAIL_UNVERIFIED`; empty when nothing needs attention). Clicking it (or the row's reset action) resends the same invite email — same
-  `POST /users/:id/reset-password` call every other row has, just surfaced more prominently here since it's actionable rather than routine
-  ([cce-admin-service api-reference.md § reset-password](../../cce-admin-service/docs/api-reference.md)). A "never logged in" signal no
-  longer exists: Keycloak, not the console, owns sign-ins, and the console records no last-login time.
-- Pagination is server-side (the `pagination` envelope block): fixed page size 20 with **Previous / Next**
-  and a "Showing 21–25 of 25" range — no page-size dropdown or page numbers yet. The previous page's
-  rows stay on screen while the next one loads. Newest users first.
+## 2. Users
 
-## `/users/new`, `/users/:id` — User Create/Edit (F-11) — create ships in Milestone 5, edit in Milestone 6
+### 2.1 Users list (`/users`)
 
 ```
-┌─ New User ───────────────────────────────────────┐
-│ Username *      [___________]                    │
-│ Email *         [___________]                    │
-│ First name      [___________]                    │
-│ Last name       [___________]                    │
-│ Facility scope  [___________]  (free text — not  │
-│                                  validated against│
-│                                  a facility list   │
-│                                  this release)     │
-│ Roles *         [ ] FACILITY_ADMIN                │
-│                 [ ] SUPER_ADMIN                   │
+┌─ Users ──────────────────────────────────────────────────── [+ New user] ─┐
+│ Search [name, username or email]  Status [Any ▾]  Role [Any ▾]  Facility [__] │
+│                                                          [Apply] [Reset]  │
+├───────────────────────────────────────────────────────────────────────────┤
+│ Name           Email            Roles           Facility Status  Attention │
+│ Jane Doe       jdoe@moh.rw      FACILITY_ADMIN  Kigali   Active            │
+│ asmith         asmith@moh.rw    FACILITY_ADMIN  Huye     Active  Invitation│
+│                                                                  pending   │
+│                                                          [Resend invite]   │
+│ Bootstrap Admin [System] admin@moh.rw SUPER_ADMIN        Active            │
+├───────────────────────────────────────────────────────────────────────────┤
+│ Showing 1–20 of 25                                      [Previous] [Next] │
+└───────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Columns:** name (the username when no name is set; the username also shows under a name), email, roles, facility,
+  status, attention. A system account carries a **System** badge.
+- **Filters** map to `GET /users` query parameters and are applied by the server. They take effect on **Apply**, not on
+  every keystroke, and **Reset** clears them. Search matches name, username or email, ignoring letter case.
+- **Paging** is done by the server: 20 users a page, newest first, with **Previous** / **Next** and "Showing 21–25 of
+  25". The current rows stay on screen while the next page loads.
+- **Attention.** The admin service works out from Keycloak whether a user needs a resend, and the column shows it:
+
+  | Value | Label | Action |
+  |---|---|---|
+  | `INVITE_PENDING` | Invitation pending | Resend invite |
+  | `INVITE_EXPIRED` | Invite expired | Resend invite |
+  | `RESET_PENDING` | Password reset pending | Resend reset |
+  | `EMAIL_UNVERIFIED` | Email not verified | Resend verification |
+
+  Every action calls `POST /users/:id/reset-password` and shows "sent" or the error in the row. Keycloak owns
+  sign-ins, so the console shows no last-login time.
+- **Everything else is on the detail screen.** The name links to `/users/:id`. Status and role changes are not on the
+  list, because they need room for confirmations and errors.
+
+### 2.2 New user (`/users/new`)
+
+```
+┌─ New user ─────────────────────────────────────────┐
+│ Username *      [___________]                      │
+│ Email *         [___________]                      │
+│ First name      [___________]                      │
+│ Last name       [___________]                      │
+│ Facility scope  [___________]  (free text)         │
+│ Roles           [ ] FACILITY_ADMIN                 │
+│                 [ ] SUPER_ADMIN                    │
 │                                                    │
-│              [Cancel]   [Create User →]           │
-└───────────────────────────────────────────────────┘
+│                 [Cancel]   [Create user]           │
+└────────────────────────────────────────────────────┘
 ```
 
-- **Server outcomes land on the field they're about**, even when client-side validation passed:
-  `409 EMAIL_IN_USE` on Email, `409 USERNAME_IN_USE` on Username.
-  `502 KEYCLOAK_ERROR` shows the shared `KeycloakErrorNotice` (**"nothing was saved"**): the whole creation was
-  rolled back, so the admin just submits again; what was typed is kept.
-- Roles may be left empty (the server allows a user with no roles); the wireframe's `*` is not enforced.
-- **Only Username and Email are required** — like Keycloak, which requires only a username (the email stays required because the invitation and
-  every password reset is an email). First and last name are optional: a blank one is saved as "not set", and anywhere the user is named on
-  screen (Users list, detail heading, the "Deactivate …?" prompt, the "User created" message) the console falls back to their **username**
-  (`lib/userName.ts`). On the Users list the username line under the name is shown only when there is a name to sit above it. Clearing a name in
-  the Profile section and saving clears it in Keycloak.
-- **Create posts once** — no separate step shown to the user; `POST /users` does Keycloak
-  provisioning, role assignment, the local insert, and triggers the invite email automatically,
-  server-side, in one call (F-11). The submit button shows a pending state (no optimistic nav) until
-  the `201` or an error returns.
-- **After `201`** the page is replaced by a "User created" confirmation (name, email, roles, "invitation
-  email sent — link valid 72 hours") with **Back to users** and **Create another**. There is no user
-  detail page to navigate to until Milestone 6.
-- **`201` with a `warnings` entry** (the invite email failed to send, but the user was created
-  successfully) — the same confirmation, plus an amber banner with the warning text, not a blocking
-  error. The "needs attention" indicator on the Users list
-  catches this too if the banner is missed, so this isn't the only safety net.
-- **Detail page (Milestone 6)** — `/users/:id` shows the user's name, username, email and status, then
-  four independent sections, each a `<section>` with its own button, pending state and error surface:
-  **Profile** (first/last name, email, facility; username shown as permanent; Save disabled until changed; a hint
-  appears while the email is being changed — it is marked unverified, they must sign in again), **Roles**
-  (checklist, sends the complete set, Save disabled until the set changes), **Status** (Deactivate/Reactivate
-  with an explicit in-place confirm; **no Deactivate button on your own account**), **Password & invitation**
-  ("Resend invitation" for a never-signed-in user, "Send password reset email" otherwise; confirm first; unavailable
-  with the reason for an inactive user). Server refusals appear in the section they belong to —
-  `LAST_SUPER_ADMIN`, `EMAIL_IN_USE` — and a `502` shows the shared "nothing was saved" notice
-  with the entered values kept.
-- **System accounts are read-only.** For a user with `isSystem` (the bootstrap admin) the detail page shows a
-  "System account" note, a **System** badge (also on the Users list), read-only profile fields, disabled role
-  checkboxes and no Save buttons, and the Status section says system accounts can't be deactivated. Only
-  **Password & invitation** stays active (reset is the recovery path). The server enforces the same rule
-  (`409 SYSTEM_USER_IMMUTABLE`); the UI just doesn't offer what would be refused.
-- **Edit** is three separate actions sharing one page, not one combined "save": `PUT /users/:id`
-  (profile fields), `PUT /users/:id/roles` (full replacement set), `PATCH /users/:id/status`
-  (activate/deactivate), `POST /users/:id/reset-password` — each its own button, each its own pending
-  state and error surface (F-11). Don't collapse these into a single "Save" that calls four
-  endpoints silently; a partial failure (e.g. roles saved, status patch failed) needs to be visible
-  per-action.
-- A `502 KEYCLOAK_ERROR` on create shows the shared `KeycloakErrorNotice`
-  (architecture-overview.md §4), not a generic toast — and does **not** clear the form, so the admin
-  doesn't lose their input while deciding whether to retry.
+- **Only username and email are required.** Keycloak needs only a username; the email is required because the
+  invitation and every password reset is an email. A user may have no roles. Where a user has no name, the console
+  shows their username instead (`lib/userName.ts`).
+- **One request.** `POST /users` creates the Keycloak account, sets the facility scope, assigns the roles and sends the
+  invitation email. The button shows a pending state until the answer arrives.
+- **Errors land on their field:** `409 USERNAME_IN_USE` on Username, `409 EMAIL_IN_USE` on Email. A
+  `502 KEYCLOAK_ERROR` shows the shared "nothing was saved" notice. The form keeps what was typed.
+- **After `201`** the form is replaced by a "User created" confirmation (name, email, roles, and "An invitation email
+  was sent. The link is valid for 72 hours."), with **View user**, **Back to users** and **Create another**.
+- **`201` with a warning** (the invitation email could not be sent): the same confirmation with an amber banner showing
+  the warning. The user is created and shows "Invite expired" on the Users list, so the resend is one click away.
 
-## `/roles` — Roles List (F-12)
+### 2.3 User detail (`/users/:id`)
+
+The screen shows the user's name, username, email and status, then four sections. Each has its own button, pending
+state and error message, so a failure in one never hides the others.
+
+| Section | What it does | Endpoint |
+|---|---|---|
+| **Profile** | First and last name, email, facility scope. The username is shown as permanent. Save is enabled only after a change. Changing the email shows a hint that it will be marked unverified and a verification email sent | `PUT /users/:id` |
+| **Roles** | A checklist; Save sends the complete set and is enabled only after a change | `PUT /users/:id/roles` |
+| **Status** | Deactivate or Reactivate, with a confirmation in place. There is no Deactivate button on the user's own account | `PATCH /users/:id/status` |
+| **Password & invitation** | "Resend invitation" for a user who never set a password, "Send password reset email" otherwise. Asks first. Not available for an inactive user, with the reason shown | `POST /users/:id/reset-password` |
+
+- Server refusals appear in the section that made the call, for example `LAST_SUPER_ADMIN` under Roles or Status and
+  `EMAIL_IN_USE` under Profile. A `502 KEYCLOAK_ERROR` shows the shared notice and keeps the entered values.
+- **System accounts are read-only.** For a user with `isSystem` (the bootstrap admin) the screen shows a "System
+  account" note and a **System** badge; profile fields are read-only, role boxes are disabled, there are no Save buttons,
+  and the Status section says system accounts can't be deactivated. Only **Password & invitation** stays active, because
+  a reset is the recovery path. The server enforces the same rule (`409 SYSTEM_USER_IMMUTABLE`); the screen simply
+  doesn't offer what would be refused.
+
+## 3. Roles
+
+### 3.1 Roles list (`/roles`)
 
 ```
-┌─ Roles ────────────────────────────────────── [+ New Role] ─────────┐
-│ Name              Display Name            Menus                     │
-│ 🔒 SUPER_ADMIN     Super Administrator      Dashboard … Users  [View]  │
-│    FACILITY_ADMIN  Facility Administrator   Dashboard Facilities [Edit] │
-├─ + New Role (inline form) ───────────────────────────────────────────┤
-│ Name *  [UPPER_SNAKE_CASE___]  ⚠ "Name is permanent — cannot be      │
-│                                   renamed after creation"            │
-│ Display name * [___________]                                        │
-│ Description     [___________]                                       │
-└───────────────────────────────────────────────────────────────────┘
+┌─ Roles ─────────────────────────────────────────────── [+ New role] ─┐
+│ Name               Display name             Menus                    │
+│ 🔒 SUPER_ADMIN      Super Administrator      Dashboard … Users  [View] │
+│    FACILITY_ADMIN   Facility Administrator   Dashboard Facilities     │
+│                                                    [Edit] [Delete]   │
+├─ New role ───────────────────────────────────────────────────────────┤
+│ Name *          [UPPER_SNAKE_CASE]  "The name is permanent"          │
+│ Display name *  [___________]                                        │
+│ Description     [___________]                                        │
+└──────────────────────────────────────────────────────────────────────┘
 ```
 
-- The **Menus** column shows the menus each role holds as chips (labels from `GET /menus`, one `GET /roles/:id/menus` per row, the
-  same query as the role's Menus tab). Insights menus and admin console tabs differ by colour and tooltip; a role with none says
-  "No menus", and a row whose menus could not be loaded shows a dash. The menus are fixed in code, so there is no separate
-  Menus screen: menus are read here and changed on the role's Menus tab.
-- Each non-system row has an **Edit** link (to the role's page: Menus and Permissions tabs) and a **Delete** button; Delete asks for an explicit
-  "Delete NAME? [Confirm delete] [Cancel]" in the row (no optimistic removal — the row disappears on
-  the next real refetch). `409 ROLE_IN_USE` shows inline in that row ("users still hold this role").
-- `is_system` roles (`SUPER_ADMIN`) show a lock icon; their row has only **View** (the role's page is read-only for a system role) — no delete/rename
-  action, not just a disabled one — the UI shouldn't let an admin discover `409 SYSTEM_ROLE_IMMUTABLE` by clicking
-  something that visibly can't work.
-- A name that already exists as a gateway permission set (e.g. `COMPLIANCE_READ`) is refused by the server
-  with `409 ROLE_NAME_RESERVED`, shown inline on the name field.
-- Client-side Zod validates `UPPER_SNAKE_CASE` on the name field before submit, but the server is
-  still the authority — a `409 DUPLICATE_ROLE_NAME` renders inline even if the client-side check
-  passed (two admins racing to create the same name).
+- **Menus column.** Each role's menus as chips: labels from `GET /menus`, one `GET /roles/:id/menus` per row. Insights
+  menus and admin tabs differ by colour and tooltip. A role with none says "No menus"; a row whose menus could not be
+  loaded shows a dash.
+- **Edit** opens the role's screen. **Delete** asks "Delete NAME?" with **Confirm delete** in the row, and the row goes
+  only after the list is fetched again. `409 ROLE_IN_USE` shows in the row: users still hold the role.
+- **System roles** (`SUPER_ADMIN`) show a lock icon and only **View**: no Delete button at all, rather than one that
+  would be refused.
+- **New role.** Zod checks `UPPER_SNAKE_CASE` before sending; the server still decides. `409 DUPLICATE_ROLE_NAME` and
+  `409 ROLE_NAME_RESERVED` (the name already has gateway rules) show on the name field.
 
-## `/roles/:id` — Role Detail (F-13, F-14)
+### 3.2 Role detail (`/roles/:id`)
 
 ```
-┌─ Facility Administrator (FACILITY_ADMIN) ─────────────────────────┐
-│ [ Menus ]  [ Permissions ]                                        │
-├────────────────────────────────────────────────────────────────────┤
-│ Menus tab:                                                        │
-│  ☑ Dashboard                                                      │
-│  ☑ Compliance                                                      │
-│  ☐ Ingestion                                                       │
-│  [Save] (disabled: no Δ)  Users see a change in their menus       │
-│                           within about 5 minutes …                │
-├────────────────────────────────────────────────────────────────────┤
-│ Permissions tab:                                                   │
-│  Method  URI Pattern                  Category     Description    │
-│  GET     /v1/insights/compliance/**   COMPLIANCE   ...    [edit]  │
-│  [+ Add permission row]                                           │
-│  [Save]  Permissions saved.                                       │
-└────────────────────────────────────────────────────────────────────┘
+┌─ Facility Administrator (FACILITY_ADMIN) ──────────────────────────────┐
+│ [ Menus ]  [ Permissions ]                                             │
+├────────────────────────────────────────────────────────────────────────┤
+│ Menus tab:                                                             │
+│  Admin console                                                         │
+│   ☐ Users      (greyed: SUPER_ADMIN only)                              │
+│   ☐ Roles      (greyed: SUPER_ADMIN only)                              │
+│   ☑ Protocols                                                          │
+│  Insights                                                              │
+│   ☑ Dashboard  ☑ Compliance  ☐ Ingestion …                             │
+│  [Save]  Users see a change in their menus when their sign-in is next  │
+│          renewed, …                                                    │
+├────────────────────────────────────────────────────────────────────────┤
+│ Permissions tab:                                                       │
+│  Method  URI pattern                  Category     Description         │
+│  GET     /v1/insights/compliance/**   COMPLIANCE   …          [Remove] │
+│  [+ Add permission row]                                                │
+│  [Save]  Permissions saved.                                            │
+└────────────────────────────────────────────────────────────────────────┘
 ```
 
-- The menu checklist lists every menu a role can be given, grouped under **Insights** and **Admin console**, and is
-  editable on system roles too — except that the admin tabs follow the rules described under "Role-aware sidebar" below
-  (greyed out / locked).
-- **Two independent tabs, two independent saves** — this is the UI expression of the "two axes"
-  design in the backend (menus = soft/cosmetic control, permissions = hard/security control). Saving
-  Menus never touches Permissions and vice versa.
-- Menus tab: flat checkbox list from `GET /menus` (the fixed list of menus), ticks from the role's **menu keys**
-  (`GET /roles/:id/menus` → `{ "menuKeys": ["dashboard", …] }`) (simplified from the PRD's NAV/DETAIL tree — see
-  [cce-admin-service architecture-overview.md §3.3](../../cce-admin-service/docs/architecture-overview.md#33-menus)).
-  The admin service keeps a role's menus in Keycloak: each menu is a menu role (`menu-<key>`) inside the role.
-- **Save is disabled until the set actually changes** — diffed against the last-fetched state, not a
-  dirty flag on individual checkboxes (F-13/F-14 milestone note). The payload sent on save is always
-  the **complete** set of keys, never a partial diff: `PUT /roles/:id/menus` with `{ "menuKeys": [...] }`. A refusal
-  (`409` menu rules, `404 MENU_NOT_FOUND`, `502 KEYCLOAK_ERROR`) shows its message under the list and keeps the
-  unsaved ticks; a `403` shows inline.
-- **When a change shows.** Next to Save a short note says: *"Users see a change in their menus within about 5
-  minutes, when their sign-in is next renewed, or as soon as they sign in again."* Both consoles read a user's menus
-  from their login token, so a change reaches them at their next token renewal, not on the next click.
-- Permissions tab (`/roles/:id/permissions`): editable rows — method (GET/POST/PUT/PATCH/DELETE select),
-  URI pattern (must start with `/`, no spaces), category, description — with add/remove. Client-side
-  validation (pattern, duplicate method+pattern) shows next to the row and sends nothing. Save is disabled
-  until the rows differ from what was fetched and always sends the **complete** set. A **system role**
-  (e.g. `SUPER_ADMIN`) shows its rows read-only with a lock note — no inputs, Add or Save. `409 ROLE_IN_USE`
-  (emptying a role users still hold) shows inline.
-- A successful save shows **Permissions saved.** under the buttons, and the rows are replaced by the server's response.
-  The note goes as soon as a row is edited again.
-- A `502 KEYCLOAK_ERROR` shows the shared `KeycloakErrorNotice` (architecture-overview.md §4): nothing was saved, and
-  the unsaved rows stay so the admin can save again (F-05).
+**Two tabs, two separate saves.** Menus decide what a user sees; permissions decide what the gateway lets them call.
+Saving one never touches the other
+([cce-admin-service architecture-overview.md §10.1](../../cce-admin-service/docs/architecture-overview.md#101-menus-and-permissions-are-set-separately)).
 
-## Menus have no screen of their own (F-15, removed)
+**Menus tab**
 
-F-15 was a read-only **Menus** tab listing the menus each console can show. It was removed: the list (keys, labels, paths,
-icons and order) is fixed in the consoles' code and changes only with a release, so a screen for it added nothing. What an
-admin needs is *which role has which menus*, and that is on the **Roles** list (the Menus column, above) and, to change it, on
-the role's **Menus tab**. `GET /menus` still exists: the role's Menus tab and the Roles list read the labels from it. An old
-`/menus` bookmark lands on the user's first allowed tab.
+- A checklist of every menu from `GET /menus`, grouped under **Admin console** and **Insights**, ticked from the role's
+  menu keys (`GET /roles/:id/menus`).
+- **Users** and **Roles** are greyed out for every role except `SUPER_ADMIN`, because every call behind them is
+  `SUPER_ADMIN`-only. **Protocols** and the Insights menus can be given to any role.
+- On **`SUPER_ADMIN`** every entry is ticked and locked, with a note saying so: that role sees everything. Its Menus tab
+  has no Save button, and its row on the Roles list says **View**.
+- Save is enabled only when the ticks differ from what was loaded, and always sends the **complete** set:
+  `PUT /roles/:id/menus` with `{ "menuKeys": [...] }`. A refusal (`409` menu rules, `404 MENU_NOT_FOUND`,
+  `502 KEYCLOAK_ERROR`) shows under the list and keeps the unsaved ticks.
+- Next to Save: *"Users see a change in their menus when their sign-in is next renewed, straight away when they come
+  back to the browser tab, or when they sign in again."* Menus travel in the login token, so a change reaches a user at
+  their next token renewal, not on their next click.
 
-The menu keys and their Keycloak roles are unchanged (`menu-<key>` on `cce-insights-ui` for Insights menus, on `cce-admin-ui` for
-the admin tabs), except that `admin-menus` no longer exists.
+**Permissions tab**
 
----
+- Editable rows: method (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`), URI pattern (starts with `/`, no spaces), category,
+  description, with add and remove. A bad pattern or a repeated method and pattern shows next to the row and nothing is
+  sent.
+- Save is enabled only when the rows differ from what was loaded, and always sends the **complete** set
+  (`PUT /roles/:id/permissions`). On success it shows **Permissions saved.** and the rows are replaced by the server's
+  answer.
+- A **system role** shows its rules read-only with a lock note: no inputs, Add or Save.
+- `409 ROLE_IN_USE` (emptying the rules of a role that users still hold) shows inline. A `502 KEYCLOAK_ERROR` shows the
+  shared notice; nothing was saved and the rows stay.
 
-## Cross-cutting notes
-
-- Every list/detail screen above shows a **403 inline, on the screen that made the call** (F-04) —
-  not a global "access denied" page — since a role might see the Roles tab in the sidebar but lack the
-  permission for a specific action on it.
-- No screen in this console implements optimistic UI (F-06, PRD §2 Out of scope) — every button shows
-  a pending state and waits for the server.
-
----
-
-## Role-aware sidebar (Milestone 7; from the login token since improve/keycloak-menus phase 4)
-
-- **Sidebar from the login token.** The console keeps a fixed list of its tabs — **Users**, **Roles**,
-  **Protocols**, in that order, each with its icon (`UsersIcon`, `ShieldCheckIcon`, `DocumentTextIcon`) —
-  and shows the ones the user's token holds. Keycloak puts them there as the client roles `menu-admin-users`,
-  `menu-admin-roles`, `menu-admin-protocols` on `cce-admin-ui` (the roles a user's console roles
-  contain). A `SUPER_ADMIN` sees all three; anyone else only the tabs their roles carry. The order is always the fixed one,
-  whatever order the token lists them in, and a key this build has no tab for is ignored. No call to the admin service:
-  the sidebar works even when the admin service is down. Each link's accessible name is just its label.
-- **Landing.** After sign-in a user lands on their first allowed tab.
-- **Route guards.** A URL the user has no tab for redirects to their first allowed tab. A user with no admin tabs
-  at all sees a plain "No access to the admin console" screen (with its own Sign out button).
-- **When a change shows.** A tab added to or taken from someone's role shows at their next token renewal: within about
-  5 minutes, straight away when they come back to the browser tab (the console renews the token then, at most every
-  30 s), or when they sign in again. No reload is needed; someone on a tab they just lost is moved to their first
-  allowed tab.
-- A link a user can't use is not shown; the server still refuses the call, so hiding is convenience, not security.
-- **Role Detail → Menus tab** groups the catalog under **Insights** and **Admin console**:
+## 4. Protocols
 
 ```
-Admin console
-  ☐ Users      (greyed — SUPER_ADMIN only)      for every role except SUPER_ADMIN
-  ☐ Roles      (greyed — SUPER_ADMIN only)
-  ☐ Protocols                                   can be ticked for any role
-Insights
-  ☑ Dashboard  ☑ Facilities  ☐ Compliance ...
+┌─ Protocols ───────────────────────────────────────────── [+ Upload protocol] ─┐
+│ URL                                          Version  Status    Loaded at      │
+│ http://openphc.org/fhir/PlanDefinition/anc   1.0.0    ACTIVE    2026-11-25     │
+│ http://openphc.org/fhir/PlanDefinition/emr   2.1.0    RETIRED   2026-10-02     │
+│                                                            [Previous] [Next]   │
+└────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-  On the **`SUPER_ADMIN`** role **every** entry — the three admin tabs and all the insights menus — is ticked and
-  **locked** (Milestone 9 follow-up): that role sees everything, so nothing can be unticked, and a note says so. The
-  server enforces the rules (`409 ADMIN_MENU_REQUIRED` / `SUPER_ADMIN_MENU_REQUIRED` / `ADMIN_MENU_SUPER_ADMIN_ONLY`,
-  shown inline if it ever refuses a save); the greying-out just avoids offering what would be refused. A locked entry
-  is always sent ticked. Every other role keeps editable insights menus. Because nothing on `SUPER_ADMIN` can change, its
-  Menus tab has no **Save** button, and the role's row on the Roles list says **View**.
+These screens call `cce-protocol-service` **through the gateway** at `/v1/protocol/protocol-definitions`, with the
+user's token. No admin-service endpoint sits in between.
 
-## `/protocols` — Protocols (Milestone 8)
+- **List** (`/protocols`): URL, version, status and loaded-at, paged by the server, newest first. Each row opens the
+  detail screen.
+- **Detail** (`/protocols/:id`): URL, version, status, loaded-at and canonical, and the stored definition as read-only
+  JSON with a Copy button. **Retire** asks first, in place: it stops matching new events at once; patients already
+  enrolled are not affected; it can't be undone from the console. A retired protocol shows RETIRED and offers no
+  Retire. There is no delete.
+- **Upload** (`/protocols/new`): pick a `.json` file or paste the text; a file over 5 MB is refused without reading
+  it. Before anything is sent, the browser checks that it is valid JSON, that `resourceType` is `PlanDefinition`, and
+  that `url` and `version` are present. A preview shows the URL, version and number of actions. **Upload** sends
+  `{ "planDefinitionJson": "<the resource as a string>" }`.
+- **Answers**, decided by HTTP status:
 
-```
-┌─ Protocols ─────────────────────────────────────────── [+ Upload protocol] ─┐
-│ URL                                         Version  Status    Loaded at     │
-│ http://openphc.org/fhir/PlanDefinition/anc  1.0.0    ACTIVE    2026-11-25    │
-│ http://openphc.org/fhir/PlanDefinition/emr  2.1.0    RETIRED   2026-10-02    │
-│                                                         ◂ 1 2 ▸  20/page    │
-└───────────────────────────────────────────────────────────────────────────────┘
-```
+  | Answer | Message |
+  |---|---|
+  | `400` or `422` from the protocol service | The protocol service's own reason |
+  | `400` for a `(url, version)` already loaded (the service answers `400`, not `409`) | This version is already loaded: change the version in the file, or retire the old one |
+  | `403` with the gateway's JSON body | Your role isn't allowed to do this |
+  | Empty `403` | The gateway blocked the request; the console's address is probably missing from its allowed origins |
+  | Any `5xx` or a network failure | Protocol service unavailable, nothing was uploaded or changed (with Retry on the list and detail) |
 
-- **Calls the protocol service through the gateway**, directly, with the user's token:
-  `/v1/protocol/protocol-definitions` — there is no admin-service endpoint in between. In development the dev
-  server forwards `/v1/protocol` to the gateway (port 8090), which routes to the protocol service (8091).
-- **List:** URL, version, status, loaded-at; server-paged (`page`, `size`, `sort`), newest first. Each row links
-  to the detail view.
-- **Detail** (`/protocols/:id`): url, version, status, loaded-at and canonical, the stored definition as read-only
-  formatted JSON with a Copy button (it says so if the browser refuses), plus **Retire**. Retire asks first, in
-  place: *it stops matching new events straight away; patients already enrolled are not affected; it can't be
-  undone from this console.* A retired protocol shows RETIRED (from a real refetch) and offers no Retire. No delete
-  in v1.
-- **Upload** (`/protocols/new`): pick a `.json` file or paste (a file over 5 MB is refused unread). Checked **in the browser before anything is sent**: valid JSON,
-  `resourceType` is `PlanDefinition`, `url` and `version` present. A **preview** shows url, version and the
-  number of actions; **Upload** sends `{ "planDefinitionJson": "<the resource as a string>" }`. The protocol
-  service's own validation *warnings* are only logged by it, so the preview can't show them.
-- **Server outcomes inline:** decided by HTTP status. A `400`/`422` rejection shows the protocol service's own
-  reason; the same `(url, version)` twice — which the service answers with **`400`**, not `409` — is explained
-  ("this version is already loaded — change the version in the file, or retire the old one"); **any `5xx` or a
-  network failure** shows "Protocol service unavailable — nothing was uploaded / changed" (with a Retry on the
-  list and detail), because the gateway answers a down protocol service with a bare `500`, not `502`/`503`;
-  a `403` with the gateway's JSON body shows "your role isn't allowed to do this", but an **empty** `403` — the
-  gateway's CORS refusal, which hits upload and retire while list and detail still work — says the gateway blocked
-  the request and the console's address is probably missing from its allowed origins, so it is not blamed on the role. After a successful upload the list shows
-  "Uploaded <url> <version>". No optimistic UI: the list refetches after an upload or retire.
-- **Who sees and who may use it.** The **Protocols tab** appears for a role that has it ticked (at the user's next
-  token renewal); the **calls** work only if the role also has gateway permission rows for them. `SUPER_ADMIN` has both.
-  Any other role needs a `SUPER_ADMIN` to tick the tab and add three rows on its Permissions tab (`GET /admin/v1/me`, `GET`
-  and `POST /v1/protocol/protocol-definitions/**`; this console no longer calls `GET /admin/v1/me/menus`) — see
+  After an upload or retire the list is fetched again. A successful upload shows "Uploaded <url> <version>. It is ACTIVE and matching new events."
+- **Who can use it.** The Protocols tab appears for a role that holds it; the calls work only if the role also has
+  gateway rules for them. `SUPER_ADMIN` has both. For any other role, a `SUPER_ADMIN` ticks Protocols on its Menus tab
+  and adds three rules on its Permissions tab: `GET /admin/v1/me`, and `GET` and
+  `POST /v1/protocol/protocol-definitions/**`. See
   [cce-admin-service architecture-overview.md §7](../../cce-admin-service/docs/architecture-overview.md#7-protocol-management).
-- Who uploaded or retired what is **not recorded** in this release (an open question — §9.10 there).
+- The protocol service does not record who uploaded or retired a protocol.
+
+## 5. Rules for every screen
+
+- **`403` is shown inline**, on the screen that made the call, never as a global "access denied" page.
+- **No optimistic updates.** Every button shows a pending state and waits for the server.
+- **`502 KEYCLOAK_ERROR`** always shows the shared `KeycloakErrorNotice` and keeps what was entered.
+- **Nothing that would be refused is offered.** System accounts and system roles show read-only screens instead of
+  buttons that fail.

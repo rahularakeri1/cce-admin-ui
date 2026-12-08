@@ -11,7 +11,7 @@ const keycloak = new Keycloak({
 /**
  * The Keycloak client whose roles name this console's tabs (`menu-admin-users`, …). Kept apart from the login client
  * (VITE_KEYCLOAK_CLIENT_ID) because a test copy of that client (e.g. `cce-admin-ui-menus`) may be used to sign in while
- * the menu roles stay on `cce-admin-ui`. See docs/architecture-overview.md §3.
+ * the menu roles stay on `cce-admin-ui`. See docs/architecture-overview.md §4.
  */
 export const MENU_ROLES_CLIENT: string = import.meta.env.VITE_MENU_ROLES_CLIENT || "cce-admin-ui";
 
