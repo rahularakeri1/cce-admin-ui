@@ -135,7 +135,8 @@ state and error message, so a failure in one never hides the others.
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Menus column.** Each role's menus as chips: labels from `GET /menus`, one `GET /roles/:id/menus` per row. Insights
+- **Menus column.** Each role's menus as chips: labels from the console's list of menus (`lib/menuCatalog.ts`), one
+  `GET /roles/:id/menus` per row. Insights
   menus and admin tabs differ by colour and tooltip. A role with none says "No menus"; a row whose menus could not be
   loaded shows a dash.
 - **Edit** opens the role's screen. **Delete** asks "Delete NAME?" with **Confirm delete** in the row, and the row goes
@@ -175,7 +176,7 @@ Saving one never touches the other
 
 **Menus tab**
 
-- A checklist of every menu from `GET /menus`, grouped under **Admin console** and **Insights**, ticked from the role's
+- A checklist of every menu in the console's list (`lib/menuCatalog.ts`), grouped under **Admin console** and **Insights**, ticked from the role's
   menu keys (`GET /roles/:id/menus`).
 - **Users** and **Roles** are greyed out for every role except `SUPER_ADMIN`, because every call behind them is
   `SUPER_ADMIN`-only. **Protocols** and the Insights menus can be given to any role.

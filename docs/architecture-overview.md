@@ -107,6 +107,12 @@ for how roles and menus are kept in Keycloak.
 | `admin-roles` | Roles | `/roles` | `ShieldCheckIcon` | 2 |
 | `admin-protocols` | Protocols | `/protocols` | `DocumentTextIcon` | 3 |
 
+**Every menu a role can be given** (`lib/menuCatalog.ts`). The role screens need all 10 menus, the 7 Insights menus as well as
+the 3 tabs above, with key, console, label and order. They are fixed here, in code; the console does not ask the admin service
+for them. The keys and labels must match cce-admin-service's `MenuCatalog`
+([api-reference.md, Menu keys](../../cce-admin-service/docs/api-reference.md#menu-keys)): adding or renaming a menu changes both
+in the same release. A key missing here gets no tick box; a key the service does not know cannot be saved.
+
 **Reading the token** (`auth/keycloak.ts`). The menu keys are the roles under
 `tokenParsed.resource_access[<menu-roles client>].roles` that start with `menu-`, with the prefix removed. Roles of other
 clients, realm roles and roles without the prefix are ignored. The menu-roles client is `VITE_MENU_ROLES_CLIENT` (default
@@ -149,7 +155,7 @@ Hiding a tab is convenience, not security. `cce-admin-service` refuses every man
 | `api/` | Typed `fetch` wrappers, one module per resource | No React. `client.ts` handles the admin service's `{ data, pagination?, warnings? }` and `{ error: { code, message } }` bodies; `protocolClient.ts` handles the protocol service, whose bodies differ, by HTTP status |
 | `auth/` | Keycloak sign-in, token renewal, menu keys from the token | Sign-in completes before render |
 | `schemas/` | Zod schemas | Mirror the server's rules (for example `UPPER_SNAKE_CASE` role names) so a mistake shows before a request; the server's answer still wins |
-| `lib/` | Plain helpers: tab list, attention labels, user display name, protocol checks and error wording | No React state |
+| `lib/` | Plain helpers: tab list, list of every menu, attention labels, user display name, protocol checks and error wording | No React state |
 
 ## 6. How a change is saved
 
@@ -206,7 +212,7 @@ The full list of codes is in
 
 | State | Where it lives | Examples |
 |---|---|---|
-| Server data | TanStack Query | Users, roles, menus, permissions, protocols |
+| Server data | TanStack Query | Users, roles, each role's menus and permissions, protocols |
 | Form input | React Hook Form + Zod | Create and edit forms |
 | The user's tabs | The access token (`auth/keycloak.ts`) | Sidebar and routes (§4); updates on every token renewal |
 | The signed-in user | The access token (`auth/keycloak.ts`) | Header (`preferred_username`), and the "is this my own account?" check on the user detail screen (`sub`) |
@@ -221,7 +227,6 @@ Query keys:
 ['roles', roleId]
 ['roles', roleId, 'menus']
 ['roles', roleId, 'permissions']
-['menus']
 ```
 
 A role's menus and its permissions have **separate keys**, because they are edited and saved separately
@@ -251,4 +256,5 @@ sent (`lib/planDefinition.ts`). The screens are described in
 |---|---|---|
 | A tree of menus (navigation and detail entries) per role | A flat list of menu keys per role | Each console draws its own screens; a flat list is all a role needs to say which ones it may open |
 | A read-only Menus screen | No Menus screen; each role's menus are shown on the Roles list and edited on the role's Menus tab | The list of menus is fixed in code, so a screen that only showed it added nothing |
+| `GET /me` for the header, `GET /me/menus` for the sidebar, `GET /menus` for the list of menus | No such calls: the header and sidebar read the login token, and the list of menus is in code (`lib/menuCatalog.ts`) | The token already holds the user and their menus, and the list of menus is fixed in code on both sides, so the calls added nothing |
 | A sidebar fixed to Users, Roles and Menus | A sidebar from the login token, with Users, Roles and Protocols | A role sees only the tabs it holds; Protocols was added for protocol management |
