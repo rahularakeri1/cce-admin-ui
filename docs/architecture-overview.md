@@ -1,98 +1,106 @@
 # Architecture Overview — Admin UI
 
-> **CCE Admin UI** — Platform administration console (users, roles, menus, API permissions)
-> **Status**: Design stage — no code yet.
+`cce-admin-ui` is the CCE admin console: a React single-page app where a `SUPER_ADMIN` manages users, roles, the menus each
+role can see and the API calls each role may make, and where a role with the Protocols tab manages protocols.
 
-Derived from `CCE_Admin_Module_PRD.pdf` §6, §8 and the sibling service's
-[cce-admin-service/docs/architecture-overview.md](../../cce-admin-service/docs/architecture-overview.md),
-which is the source of truth for the API this console calls. Where this document and that one
-disagree, treat it as a bug in this document.
+It calls `cce-admin-service` for users and roles, and `cce-protocol-service` for protocols, always through
+`gateway-service`. That service's [architecture-overview.md](../../cce-admin-service/docs/architecture-overview.md) is the
+source of truth for the API; if this document disagrees with it, this document is wrong.
 
-This console intentionally mirrors `cce-insights-ui`'s stack and conventions (same Keycloak PKCE
-pattern, same TanStack Query usage, same Tailwind setup) since it's a peer console behind the same
-`gateway-service` — see `cce-insights-ui/docs/architecture-overview.md` for the pattern this was
-modeled on. The differences are deliberate, not oversights, and are called out explicitly below.
+## Contents
 
----
+- [1. How it fits](#1-how-it-fits)
+- [2. Technology](#2-technology)
+- [3. Screens and routes](#3-screens-and-routes)
+- [4. The sidebar comes from the login token](#4-the-sidebar-comes-from-the-login-token)
+- [5. Code layout](#5-code-layout)
+- [6. How a change is saved](#6-how-a-change-is-saved)
+- [7. Errors](#7-errors)
+- [8. State and caching](#8-state-and-caching)
+- [9. Protocols](#9-protocols)
+- [10. Differences from the PRD](#10-differences-from-the-prd)
 
-## 1. System Context
+## 1. How it fits
 
 ```mermaid
 graph LR
     subgraph "Browser"
-        AUI[Admin UI<br/>React 18 SPA<br/>port 3002]
+        AUI[Admin UI<br/>React SPA<br/>port 3002]
     end
     subgraph "CCE Platform"
         KC[Keycloak<br/>realm cce]
         GW[gateway-service<br/>port 8090]
         AS[cce-admin-service<br/>port 8085]
+        PS[cce-protocol-service<br/>port 8091]
     end
 
-    AUI -- "1. PKCE login, client cce-admin-ui" --> KC
+    AUI -- "1. sign in (PKCE), client cce-admin-ui" --> KC
     AUI -- "2. Bearer /admin/v1/**" --> GW
-    GW -- "3. proxy" --> AS
-
-    style AUI fill:#3b82f6,color:#fff
-    style GW fill:#8b5cf6,color:#fff
-    style AS fill:#10b981,color:#fff
+    AUI -- "2. Bearer /v1/protocol/**" --> GW
+    GW -- "3. route" --> AS
+    GW -- "3. route" --> PS
 ```
 
-Unlike `cce-insights-ui`, authentication here is **mandatory**, not a build-time toggle — there is no
-`VITE_AUTH_ENABLED=false` escape hatch (F-01). A platform administration console with no auth bypass
-is a deliberate hardening choice, not an oversight; don't carry the insights-ui pattern over here.
+Signing in is **mandatory**. Unlike `cce-insights-ui`, there is no build flag that turns authentication off: an
+administration console must never run without it. `main.tsx` waits for Keycloak sign-in to finish before rendering
+anything, so no screen and no API call can run without a token.
 
-## 2. Technology Stack
+## 2. Technology
 
-| Layer | Technology | Version | Notes vs. `cce-insights-ui` |
-|---|---|---|---|
-| Framework | React | 18.x | Same |
-| Language | TypeScript | 5.x | Same |
-| Build | Vite | 6.x | Same |
-| Routing | React Router | 7.x | Same |
-| Server state | TanStack Query | 5.x | Same — **no optimistic updates anywhere** (F-06), unlike patterns that assume client-side cache patching |
-| Forms | React Hook Form 7 + Zod 3 | — | New — `cce-insights-ui` is read-only and has no forms |
-| Tables | TanStack Table | 8.x | Same |
-| Styling | Tailwind CSS | 4.x | Same |
-| Icons | Heroicons | 2.x | Same |
-| Dates | date-fns | 4.x | Same |
-| Auth | `keycloak-js` 26, Authorization Code + PKCE (S256) | — | Same library; **mandatory**, own client id `cce-admin-ui`, `updateToken(70)` every 60s, plus a forced renewal when the browser tab comes back into view (§3) |
-| Testing | Vitest + Testing Library + MSW | — | Same |
-| Build/run | Docker: `node:20-alpine` build → `caddy:2-alpine` runtime, port `3002` | — | Same pattern, different port |
+The console uses the same stack and conventions as `cce-insights-ui`, so both consoles are built and maintained the
+same way.
 
-## 3. Application Architecture
+| Layer | Technology |
+|---|---|
+| Framework | React 18, TypeScript 5 |
+| Build | Vite 6 |
+| Routing | React Router 7 |
+| Server state | TanStack Query 5, with **no optimistic updates** (§6) |
+| Forms | React Hook Form 7 + Zod 3 (`cce-insights-ui` has no forms) |
+| Tables | TanStack Table 8 |
+| Styling and icons | Tailwind CSS 4, Heroicons 2 |
+| Dates | date-fns 4 |
+| Sign-in | `keycloak-js` 26, Authorization Code + PKCE, own client `cce-admin-ui` |
+| Tests | Vitest, Testing Library, MSW |
+
+## 3. Screens and routes
 
 ```
-main.tsx (initAuth() runs and resolves BEFORE render — F-01)
-└── App.tsx (sidebar from the login token's menu keys + header from GET /me — improve/keycloak-menus phase 4)
-    ├── /users           → UsersListPage        (F-10)
-    ├── /users/new       → UserFormPage (create) (F-11)
-    ├── /users/:id       → UserFormPage (edit)    (F-11)
-    ├── /roles           → RolesListPage          (F-12: lists each role's menus as chips)
-    ├── /roles/:id       → RoleDetailPage
-    │   ├── Menus tab       (F-13)
-    │   └── Permissions tab (F-14)
-    ├── /protocols       → ProtocolsListPage      (Milestone 8)
-    ├── /protocols/new   → ProtocolUploadPage     (Milestone 8)
-    └── /protocols/:id   → ProtocolDetailPage     (Milestone 8: view, retire)
+main.tsx            signs in with Keycloak, then renders
+└── App.tsx         sidebar from the login token (§4) + header from GET /me
+    ├── /users            UsersListPage
+    ├── /users/new        UserCreatePage
+    ├── /users/:id        UserDetailPage
+    ├── /roles            RolesListPage       (each role's menus shown as chips)
+    ├── /roles/:id        RoleDetailPage
+    │   ├── (index)         Menus tab
+    │   └── permissions     Permissions tab
+    ├── /protocols        ProtocolsListPage
+    ├── /protocols/new    ProtocolUploadPage
+    └── /protocols/:id    ProtocolDetailPage
 ```
 
-### The sidebar comes from the login token (improve/keycloak-menus phase 4)
+A route exists only for the tabs the user has. Any other URL, and `/`, redirects to the user's first allowed tab, which
+is their landing page. Every screen is described in [pages-and-wireframes.md](pages-and-wireframes.md).
 
-> **History.** F-03 had a static Users / Roles / Menus sidebar. Milestone 7 replaced it with one built from
-> `GET /me/menus?console=ADMIN`, so a role that carries only the Protocols tab sees only that tab. Phase 4 of
-> improve/keycloak-menus keeps that behaviour but reads the tabs **from the login token** instead of asking the admin
-> service. The separate **Menus** tab (a read-only list of the fixed menus) was then removed: the menus are static data, so
-> each role's menus are shown on the **Roles** list instead and edited on the role's Menus tab. See [cce-admin-service architecture-overview.md §3.3](../../cce-admin-service/docs/architecture-overview.md#33-menus).
+The header shows `Signed in as <username> (<roles>)` from `GET /me`. If `/me` answers `403` (the user is disabled or
+unknown in Keycloak), it says the account has no access to the admin console; on any other error it says the profile
+could not be loaded. The header never decides what the sidebar shows.
+
+## 4. The sidebar comes from the login token
 
 **Who decides what.** Keycloak decides *which* tabs a user may see; this console's code decides how they look. Each tab
-is a Keycloak client role `menu-<key>` on the client `cce-admin-ui`, and a console role (e.g. `SUPER_ADMIN`) *contains*
-the menu roles of its tabs (a composite role). Keycloak then puts them in the access token by itself:
+is a Keycloak client role `menu-<key>` on the client `cce-admin-ui`. A console role (for example `SUPER_ADMIN`)
+*contains* the menu roles of its tabs (a composite role), so Keycloak puts them in the access token by itself:
 
 ```json
 "resource_access": { "cce-admin-ui": { "roles": ["menu-admin-users", "menu-admin-roles", "menu-admin-protocols"] } }
 ```
 
-**The fixed tab list** (`lib/adminTabs.ts`). Labels, icons and order live in code; changing them is a release:
+See [cce-admin-service architecture-overview.md §3.3](../../cce-admin-service/docs/architecture-overview.md#33-menus)
+for how roles and menus are kept in Keycloak.
+
+**The fixed tab list** (`lib/adminTabs.ts`). Labels, icons and order live in code; changing them is a release.
 
 | Key | Label | Path | Icon | Order |
 |---|---|---|---|---|
@@ -101,113 +109,111 @@ the menu roles of its tabs (a composite role). Keycloak then puts them in the ac
 | `admin-protocols` | Protocols | `/protocols` | `DocumentTextIcon` | 3 |
 
 **Reading the token** (`auth/keycloak.ts`). The menu keys are the roles under
-`tokenParsed.resource_access[<menu-roles client>].roles` that start with `menu-`, with the prefix taken off. Roles of
-other clients, realm roles and roles without the prefix are ignored. The menu-roles client is `VITE_MENU_ROLES_CLIENT`
-(default `cce-admin-ui`), kept apart from the login client `VITE_KEYCLOAK_CLIENT_ID` so that signing in through a test
-copy of the client (e.g. `cce-admin-ui-menus`) still reads the menus held on `cce-admin-ui`.
+`tokenParsed.resource_access[<menu-roles client>].roles` that start with `menu-`, with the prefix removed. Roles of other
+clients, realm roles and roles without the prefix are ignored. The menu-roles client is `VITE_MENU_ROLES_CLIENT` (default
+`cce-admin-ui`). It is separate from the sign-in client `VITE_KEYCLOAK_CLIENT_ID`, so a test copy of the sign-in client
+still reads the menus held on `cce-admin-ui`.
 
-`App.tsx` calls `useAdminMenus()`, which takes the fixed list and keeps only the tabs whose key the token holds, and:
+`App.tsx` calls `useAdminMenus()`, which keeps only the tabs whose key the token holds, and:
 
-- renders them as the sidebar, always in the fixed order above (never the token's order), each with its icon; a key this
-  build has no tab for (an Insights menu, a tab from a later release) is ignored;
-- renders a route only for tabs the user has; any other URL (and `/`) redirects to the first allowed tab, which is
-  the landing page;
-- shows a **"no access"** screen (with Sign out) when the token holds no tab.
+- shows them in the fixed order above, whatever order the token lists them in; a key this build has no tab for (an
+  Insights menu, for example) is ignored;
+- creates routes only for those tabs (§3);
+- shows a **"No access to the admin console"** screen, with Sign out, when the token holds no tab.
 
-There is no loading or error state for the sidebar: the token is there before anything renders (F-01), and the sidebar
-works even when the admin service is down (only the header's profile, from `GET /me`, then says it could not load).
+The sidebar has no loading or error state: the token is there before anything renders, and the sidebar works even when
+the admin service is down.
 
-**When a change shows.** The sidebar re-reads the token whenever keycloak-js reports a new one (`onAuthSuccess`,
-`onAuthRefreshSuccess`, subscribed through `useSyncExternalStore`), so a tab another admin added or took away appears or
-disappears at the user's next token renewal — no reload, and if they were on a tab they just lost they are moved to their
-first allowed one. Renewals happen:
+**When a change shows.** The sidebar re-reads the token whenever keycloak-js reports a new one, so a tab another admin
+added or took away appears or disappears at the user's next token renewal, without a reload. A user on a tab they just
+lost is moved to their first allowed tab. The console renews the token:
 
-- every 60 s the console checks the token and renews it if it has under 70 s left (with Keycloak's 5-minute access
-  token, about every 4 minutes);
-- when the browser tab becomes visible again, the console forces a renewal (`updateToken(-1)`), at most once every 30 s;
-- if a renewal fails (the session ended), the console sends the user to sign in again.
+- when the browser tab becomes visible again (a forced renewal, at most once every 30 seconds);
+- when the token has less than 70 seconds left (checked every 60 seconds);
+- on a page reload or a new sign-in.
 
-So a change reaches users within about 5 minutes, at once when they come back to the tab, or when they sign in again.
-(While the realm still issues 12-hour tokens, the 60 s check renews only near expiry; the tab-focus renewal still picks
-up a change when the user returns to the tab.)
+How long a token lives is a realm setting
+([cce-admin-service deployment-guide.md](../../cce-admin-service/docs/deployment-guide.md#keycloak-realm-setup-once-per-environment)).
+If a renewal fails because the session has ended, for example after the user was deactivated, the console sends the
+user to sign in again.
 
-Hiding a tab is convenience, not security: `cce-admin-service` refuses every management endpoint to anyone but
-`SUPER_ADMIN` on its own, and `api_permissions` is still enforced at the gateway. A direct inline `403` (F-04)
-remains the answer for an action a user reaches but may not perform.
+Hiding a tab is convenience, not security. `cce-admin-service` refuses every management endpoint to every role but
+`SUPER_ADMIN`, and the gateway enforces `api_permissions` on every call.
 
-### Layer responsibilities
+## 5. Code layout
 
-| Layer | Responsibility | Rule |
+| Folder | Responsibility | Rule |
 |---|---|---|
-| `pages/` | Route-level components | Compose `hooks/` + `components/`; never call `api/` directly (F-01–F-06) |
-| `components/` | Visual rendering | Stateless where possible |
-| `hooks/` | TanStack Query wrappers (and `useAdminMenus`, which reads the token, not the API) | One hook per API endpoint group; return `{ data, isLoading, error }` |
-| `api/` | Typed `fetch` wrapper (`client.ts`) + one module per resource | No React dependencies; unwraps the `{data, pagination?}` / `{error:{code,message}}` envelope into `ApiError`. `protocolClient.ts` is the second wrapper (Milestone 8): `cce-protocol-service` is called **through the gateway** at `/v1/protocol`, with a different, un-enveloped body, so it maps the status (not the body) into `ApiError` |
-| `auth/` | `keycloak-js` init, token renewal (60 s check, renew on tab focus), the menu keys in the token | `initAuth()` blocks render (F-01); components re-render on a new token through `subscribeToken` |
-| `schemas/` | Zod schemas | Mirror backend validation (UPPER_SNAKE_CASE role names, email format, required fields) so a client-side error surfaces before a round trip, but server errors by `error.code` still render (milestone note) |
-| `context/` | Current-user context from `GET /me` | Populates the header; the sidebar comes from `hooks/useAdminMenus.ts` (the login token's menu keys, §3) |
+| `pages/` | One component per screen | Uses `hooks/` and `components/`; never calls `api/` directly |
+| `components/` | Shared pieces (`KeycloakErrorNotice`, `InlineForbidden`) | No data fetching |
+| `hooks/` | TanStack Query wrappers, one per endpoint group; `useAdminMenus` reads the token, not the API | Return `{ data, isLoading, error }` |
+| `api/` | Typed `fetch` wrappers, one module per resource | No React. `client.ts` handles the admin service's `{ data, pagination?, warnings? }` and `{ error: { code, message } }` bodies; `protocolClient.ts` handles the protocol service, whose bodies differ, by HTTP status |
+| `auth/` | Keycloak sign-in, token renewal, menu keys from the token | Sign-in completes before render |
+| `schemas/` | Zod schemas | Mirror the server's rules (for example `UPPER_SNAKE_CASE` role names) so a mistake shows before a request; the server's answer still wins |
+| `lib/` | Plain helpers: tab list, attention labels, user display name, protocol checks and error wording | No React state |
 
-## 4. Data Flow — Mutation Lifecycle
+## 6. How a change is saved
 
 ```mermaid
 sequenceDiagram
-    participant Page as UserFormPage
+    participant Page as UserCreatePage
     participant Hook as useCreateUser()
     participant API as api/users.ts
     participant AS as cce-admin-service (via gateway)
 
-    Page->>Hook: mutate(formValues)
-    Hook->>Hook: button shows pending state (F-06)
+    Page->>Hook: mutate(form values)
+    Hook->>Hook: button shows a pending state
     Hook->>API: POST /admin/v1/users
     API->>AS: fetch with Bearer token
     alt 201 Created
-        AS-->>API: { data: user }
-        API-->>Hook: typed User
-        Hook->>Hook: invalidate ['users'] query
-        Hook-->>Page: success — navigate to /users
-    else 409 EMAIL_IN_USE / 502 KEYCLOAK_ERROR
+        AS-->>API: { data: user, warnings? }
+        API-->>Hook: created user and warnings
+        Hook->>Hook: refresh the users list query
+        Hook-->>Page: show the "User created" confirmation
+    else 409 EMAIL_IN_USE or 502 KEYCLOAK_ERROR
         AS-->>API: { error: { code, message } }
-        API-->>Hook: throws ApiError(code, message)
-        Hook-->>Page: render inline by error.code (F-05)
+        API-->>Hook: throws ApiError(status, code, message)
+        Hook-->>Page: show the error where it belongs
     end
 ```
 
-**No optimistic updates anywhere (F-06).** Every mutation waits for the server and, on success, invalidates the
-relevant query or stores the server's own response — never what the client sent. Writes go to Keycloak and can fail
-midway (see the admin-service's
-[consistency model](../../cce-admin-service/docs/architecture-overview.md#6-when-a-change-fails-half-way)) — an
-optimistic UI would show success for a request that then partially failed server-side.
+**No optimistic updates.** Every change waits for the server. On success the console refreshes the affected queries or
+shows the server's own response, never what it sent. Writes go to Keycloak and can fail part-way (see
+[cce-admin-service architecture-overview.md §6](../../cce-admin-service/docs/architecture-overview.md#6-when-a-change-fails-half-way)),
+so showing success early could show something that never happened.
 
-### `KEYCLOAK_ERROR` gets its own component (F-05)
+**`KEYCLOAK_ERROR` has its own component.** A `502 KEYCLOAK_ERROR` always means a Keycloak call failed and nothing was
+saved. One shared component, `KeycloakErrorNotice`, says exactly that: nothing was saved, check that Keycloak is
+reachable, then try again. The user-create form, every user-detail action, the role's Menus tab and its Permissions tab
+use it, and each keeps what was entered so trying again is one click.
 
-A `502 KEYCLOAK_ERROR` must never render as a generic error toast — it needs its own message
-saying what happened and the next step. It always means a call to Keycloak failed and nothing was saved, so the one
-shared component (`KeycloakErrorNotice`, not duplicated — milestone note, F-11/F-14) has one wording: nothing was
-saved, check that Keycloak is reachable, then try again. The user-create form, every user detail action and the
-Role Detail → Permissions tab use it, and each keeps what was entered so trying again is one click.
+## 7. Errors
 
-## 5. Error Handling
+Each screen decides by `error.code`, not only by HTTP status, because several codes share a status.
 
-| HTTP Status | UI Behavior |
+| Answer | What the console does |
 |---|---|
-| `400 VALIDATION_ERROR` | Inline field errors (Zod mirrors server rules, but server errors still win by `error.code`) |
-| `401 UNAUTHENTICATED` | Handled by the auth layer — token refresh or re-login, not a page-level error |
-| `403 FORBIDDEN` | Shown **inline on the screen that made the call** (F-04) — never a global error page, since a role may be allowed to view a list but not a specific action on it |
-| `404 USER_NOT_FOUND` / `ROLE_NOT_FOUND` / `MENU_NOT_FOUND` | "Not found" empty state on the detail page |
-| `409 DUPLICATE_ROLE_NAME` / `EMAIL_IN_USE` / `ROLE_IN_USE` / `SYSTEM_ROLE_IMMUTABLE` / `ADMIN_MENU_REQUIRED` / `SUPER_ADMIN_MENU_REQUIRED` / `ADMIN_MENU_SUPER_ADMIN_ONLY` | Inline, next to the field or action that caused it |
-| `502 KEYCLOAK_ERROR` | Distinct component (§4) — never a generic toast |
+| `400 VALIDATION_ERROR` | Shows the message on the field or form. Zod catches most of these before the request |
+| `401 UNAUTHENTICATED` | Handled by sign-in: the token is renewed, or the user signs in again |
+| `403 FORBIDDEN` | Shown **inline, on the screen that made the call**, never as a global error page |
+| `404 USER_NOT_FOUND` / `ROLE_NOT_FOUND` | A "not found" message on the detail screen |
+| `409` codes (`EMAIL_IN_USE`, `USERNAME_IN_USE`, `DUPLICATE_ROLE_NAME`, `ROLE_NAME_RESERVED`, `ROLE_IN_USE`, `SYSTEM_ROLE_IMMUTABLE`, `SYSTEM_USER_IMMUTABLE`, `LAST_SUPER_ADMIN`, the menu rules, …) | Shown next to the field or action that caused it |
+| `502 KEYCLOAK_ERROR` | `KeycloakErrorNotice` (§6) |
 
-## 6. State Management
+The full list of codes is in
+[cce-admin-service api-reference.md](../../cce-admin-service/docs/api-reference.md#error-codes).
 
-| State type | Tool | Examples |
+## 8. State and caching
+
+| State | Where it lives | Examples |
 |---|---|---|
-| Server state | TanStack Query | Users, roles, menus, permissions — all server-owned, no client mutation of cached data |
-| Form state | React Hook Form + Zod | Create/edit forms |
-| Signed-in user's tabs | The access token (`auth/keycloak.ts`, `useSyncExternalStore`) | The sidebar and route guard (§3); updates on every token renewal |
-| Current user | Context, from `GET /me` | Header display only — does **not** drive sidebar visibility (§3). Header states: loading; signed in as `username (ROLE, …)` or `(no roles)`; `403` → "Your account has no access to the admin console" (Keycloak login worked, but there is no local `ACTIVE` user); any other error → "Could not load your profile" |
-| UI state | `useState` | Active tab (Menus/Permissions), selected rows |
+| Server data | TanStack Query | Users, roles, menus, permissions, protocols |
+| Form input | React Hook Form + Zod | Create and edit forms |
+| The user's tabs | The access token (`auth/keycloak.ts`) | Sidebar and routes (§4); updates on every token renewal |
+| The signed-in user | `GET /me` | Header only |
+| Screen state | `useState` | Applied filters, open confirm dialogs |
 
-### Query key strategy
+Query keys:
 
 ```typescript
 ['users', { status, roleId, facilityScope, q, page, pageSize }]
@@ -220,40 +226,31 @@ Role Detail → Permissions tab use it, and each keeps what was entered so tryin
 ['me']
 ```
 
-A role's Menus and Permissions tabs are **separate query keys** (not one combined "role detail"
-fetch) — the two axes are independently editable and independently saved
-([cce-admin-service architecture §10.1](../../cce-admin-service/docs/architecture-overview.md#101-menus-and-permissions-are-set-separately)),
-so their caches should invalidate independently too.
+A role's menus and its permissions have **separate keys**, because they are edited and saved separately
+([cce-admin-service architecture-overview.md §10.1](../../cce-admin-service/docs/architecture-overview.md#101-menus-and-permissions-are-set-separately)).
+Saving one never refreshes or changes the other.
 
-## 7. Routing
+## 9. Protocols
 
-```tsx
-<Routes>
-  <Route path="/users" element={<UsersListPage />} />
-  <Route path="/users/new" element={<UserFormPage mode="create" />} />
-  <Route path="/users/:id" element={<UserFormPage mode="edit" />} />
-  <Route path="/roles" element={<RolesListPage />} />
-  <Route path="/roles/:id" element={<RoleDetailPage />} />
-</Routes>
-```
+The Protocols screens call `cce-protocol-service` **through the gateway**, with the user's own token. No admin-service
+endpoint sits in between, so the gateway's route and the role's `api_permissions` rows are the only gate (see
+[cce-admin-service architecture-overview.md §7](../../cce-admin-service/docs/architecture-overview.md#7-protocol-management)).
 
-Sidebar: built from the menu keys in the login token — **Users**, **Roles**, **Protocols** for a
-`SUPER_ADMIN`, only the tabs a role carries for anyone else (see §3). There is no `/menus` route: an old bookmark to the
-removed Menus screen lands on the first allowed tab. What a user can actually *do* on a screen they reach is still governed by
-`api_permissions`, surfaced as inline `403`s.
+Several different things can answer these calls, so `api/protocolClient.ts` decides by HTTP status:
 
-## 8. Deployment
+- the protocol service itself (success, `400`, `404`, `409`, `422`);
+- the gateway's `403` with a JSON body, when the role has no matching rule;
+- the gateway's **empty** `403`, when the console's origin is not in the gateway's allowed origins (CORS);
+- a `5xx` or a network failure, when the protocol service is down.
 
-Docker build-time `VITE_*` args (same pattern as `cce-insights-ui`) — see
-[deployment-guide.md](deployment-guide.md). Each environment needs its own image build.
+`lib/protocolErrors.ts` turns each into one plain sentence. The upload's checks run in the browser before anything is
+sent (`lib/planDefinition.ts`). The screens are described in
+[pages-and-wireframes.md](pages-and-wireframes.md#4-protocols).
 
-### Protocols (Milestone 8)
+## 10. Differences from the PRD
 
-`/protocols` calls `cce-protocol-service` **directly through the gateway** with the user's own token — there is no
-`cce-admin-service` endpoint in between, so the gateway's route and the role's permission rows are the only gate
-(see [cce-admin-service architecture-overview.md §7](../../cce-admin-service/docs/architecture-overview.md#7-protocol-management)).
-`api/protocolClient.ts` therefore decides by HTTP status: three different things can answer (the protocol
-service, the gateway's permission `403`, the gateway's *empty* `403` for a CORS-refused origin, and the gateway's bare
-`500` when the protocol service is down), and
-`lib/protocolErrors.ts` turns them into one plain sentence each (`forbidden`, `unavailable`, `duplicate`,
-`rejected`, …). The upload's pre-flight checks live in `lib/planDefinition.ts` and run before any request.
+| PRD | Built | Why |
+|---|---|---|
+| A tree of menus (navigation and detail entries) per role | A flat list of menu keys per role | Each console draws its own screens; a flat list is all a role needs to say which ones it may open |
+| A read-only Menus screen | No Menus screen; each role's menus are shown on the Roles list and edited on the role's Menus tab | The list of menus is fixed in code, so a screen that only showed it added nothing |
+| A sidebar fixed to Users, Roles and Menus | A sidebar from the login token, with Users, Roles and Protocols | A role sees only the tabs it holds; Protocols was added for protocol management |

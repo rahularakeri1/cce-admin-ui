@@ -16,7 +16,7 @@ import ProtocolDetailPage from "./pages/ProtocolDetailPage";
 import ProtocolUploadPage from "./pages/ProtocolUploadPage";
 
 // The sidebar is the fixed tab list in lib/adminTabs.ts, filtered by the menu keys in the signed-in person's login
-// token (hooks/useAdminMenus.ts) — no call to the admin service. See docs/architecture-overview.md §3.
+// token (hooks/useAdminMenus.ts) — no call to the admin service. See docs/architecture-overview.md §4.
 
 function NoAccess() {
   return (

@@ -1,86 +1,90 @@
 # Developer Setup — Admin UI
 
-Design stage — no code yet. Mirrors `cce-insights-ui`'s tooling; see
-[cce-admin-service/docs/developer-setup.md](../../cce-admin-service/docs/developer-setup.md) for the
-backend half of this same local loop.
+How to run `cce-admin-ui` on your machine. The backend half of the same local setup (Postgres, Keycloak,
+`cce-admin-service`, the gateway) is in
+[cce-admin-service developer-setup.md](../../cce-admin-service/docs/developer-setup.md).
+
+## Contents
+
+- [Prerequisites](#prerequisites)
+- [1. Install and run](#1-install-and-run)
+- [2. Configuration](#2-configuration)
+- [3. Running against the real backend](#3-running-against-the-real-backend)
+- [4. Protocols locally](#4-protocols-locally)
+- [5. Tests and scripts](#5-tests-and-scripts)
 
 ## Prerequisites
 
-- **Node 20+** (required — not just recommended). Tailwind CSS 4's native `@tailwindcss/oxide`
-  engine ships platform binaries gated on `node >= 20`; npm silently skips installing it on Node
-  18 rather than erroring, which surfaces later as a confusing "Cannot find native binding" build
-  failure that *looks* like the unrelated npm optional-dependencies bug
-  ([npm/cli#4828](https://github.com/npm/cli/issues/4828)) it happens to share an error message
-  with. If you hit that error, check your Node version before chasing the npm bug — on Node 18 the
-  fix is `npm install @tailwindcss/oxide-linux-x64-gnu@<matching-version> --no-save` (or the
-  platform-appropriate package), but upgrading to Node 20+ avoids needing this workaround at all.
-- npm 10+
-- The platform's shared local infra running (`deploy-scripts/local`) — Keycloak realm `cce`, backend
-  reachable on `localhost:8085`
+- **Node 20 or later.** Tailwind CSS 4's native engine (`@tailwindcss/oxide`) installs only on Node 20+. On Node 18,
+  npm skips it without an error, and the build later fails with "Cannot find native binding".
+- npm 10 or later.
+- The shared local stack running (`deploy-scripts/local`): Keycloak realm `cce` and `cce-admin-service` on
+  `localhost:8085`. See [cce-admin-service developer-setup.md](../../cce-admin-service/docs/developer-setup.md).
 
-## 1. Scaffold
+## 1. Install and run
 
 ```bash
-npm create vite@latest cce-admin-ui -- --template react-ts
-cd cce-admin-ui
-npm install react-router-dom @tanstack/react-query @tanstack/react-table \
-  react-hook-form zod @hookform/resolvers keycloak-js date-fns
-npm install -D tailwindcss @heroicons/react vitest @testing-library/react msw
+npm install
+npm run dev      # http://localhost:3002
 ```
 
-Folder layout (PRD §6): `pages/ components/ hooks/ api/ auth/ schemas/ context/`.
+The Vite dev server forwards API calls, so the browser talks only to `localhost:3002`:
 
-## 2. Environment
+| Path | Forwarded to |
+|---|---|
+| `/admin/v1/*` | `cce-admin-service`, `http://localhost:8085` (override with `ADMIN_SERVICE_URL`, for example `http://localhost:8090` to go through the gateway) |
+| `/v1/protocol/*` | The local gateway, `http://localhost:8090` |
 
-| Var | Default | Notes |
+## 2. Configuration
+
+| Variable | Default | Notes |
 |---|---|---|
-| `VITE_KEYCLOAK_URL` | `${origin}/auth` | `http://localhost:8081` locally against the shared infra |
-| `VITE_KEYCLOAK_REALM` | required | `cce` locally — same realm `cce-insights-ui` uses |
-| `VITE_KEYCLOAK_CLIENT_ID` | `cce-admin-ui` | Needs its own Keycloak client (public, PKCE) — not yet in `k8s/seeds/cce-realm.json`, create manually in the admin console until it is |
-| `VITE_MENU_ROLES_CLIENT` | `cce-admin-ui` | The client whose roles name this console's tabs (`menu-admin-users`, …); the sidebar reads them from the token's `resource_access.<client>.roles`. Set it only when signing in through another client (e.g. the test copy `cce-admin-ui-menus`) while the menu roles stay on `cce-admin-ui` |
-| `VITE_API_BASE_URL` | `""` | Empty locally (Vite proxy handles `/admin/v1/*` → `localhost:8085`) |
+| `VITE_KEYCLOAK_URL` | `<page origin>/auth` | Locally `http://localhost:8081` |
+| `VITE_KEYCLOAK_REALM` | none, required | `cce` locally, the same realm as `cce-insights-ui` |
+| `VITE_KEYCLOAK_CLIENT_ID` | `cce-admin-ui` | Its own public client with PKCE. The realm seed does not contain it; create it in the Keycloak admin console (redirect URI `http://localhost:3002/*`) |
+| `VITE_MENU_ROLES_CLIENT` | `cce-admin-ui` | The client whose `menu-<key>` roles are this console's tabs. Change it only when signing in through another client while the menu roles stay on `cce-admin-ui`. Must equal the service's `KEYCLOAK_ADMIN_MENU_CLIENT_ID` |
+| `VITE_API_BASE_URL` | `""` | Put in front of `/admin/v1` and `/v1/protocol`. Empty locally, because the dev server forwards |
+| `ADMIN_SERVICE_URL` | `http://localhost:8085` | Dev server only: where `/admin/v1` is forwarded |
+| `PORT` | `3002` | Dev server only |
 
-```ts
-// vite.config.ts — dev proxy
-server: {
-  port: 3002,
-  proxy: { '/admin/v1': 'http://localhost:8085' },
-}
+`VITE_*` values are built into the app, so each environment needs its own build.
+
+## 3. Running against the real backend
+
+Start `cce-admin-service` first (its developer-setup). Then:
+
+- **Sign in as a `SUPER_ADMIN`.** The first one is made with the service's `scripts/bootstrap-admin.sh`.
+- **The sidebar needs the menu roles in Keycloak.** At startup `cce-admin-service` creates the `menu-admin-*` roles on
+  `cce-admin-ui` and gives `SUPER_ADMIN` every menu. A user with no tab sees "No access to the admin console".
+- **Menu changes show at token renewal.** A change made on a role's Menus tab shows at the user's next token renewal.
+  Switching away from the browser tab and back renews it at once.
+- **Invitation emails.** Creating a user makes Keycloak send an email. Locally, run the service's
+  `scripts/setup-local-mail.sh` and read the emails in Mailpit at `http://localhost:8025`.
+
+## 4. Protocols locally
+
+The Protocols screens need the whole chain: the dev server (`:3002`) → the local gateway (`:8090`) →
+`cce-protocol-service` (`:8091`).
+
+1. Start the protocol service: `cd ../cce-protocol-service && SERVER_PORT=8091 ./gradlew bootRun`.
+2. Start the gateway with `cce-admin-service/scripts/run-gateway-local.sh`. It routes `/v1/protocol/**`, and allows
+   the origin `http://localhost:3002`.
+3. Sign in as a `SUPER_ADMIN`. Its protocol rules come from the admin service's migrations.
+
+The gateway re-reads its rules on its own timer, so nothing needs a restart. If the protocol service is stopped, the
+screens say "Protocol service unavailable".
+
+To try an upload, use a copy of `emr-service-protocol.json` with a **different `version`**, because the original is
+usually already loaded. Retire only that copy: retiring a protocol stops it matching events.
+
+## 5. Tests and scripts
+
+```bash
+npm test           # Vitest, watch mode
+npm run test:ci    # Vitest, once
+npm run lint       # ESLint
+npm run build      # tsc -b, then Vite
 ```
 
-## 3. Build order (suggested, matches milestone F1 in the PRD)
-
-1. `auth/` first — `initAuth()`, `getToken()`, context. Nothing else can be meaningfully tested
-   without it since every API call needs a token.
-2. `api/client.ts` (typed wrapper, `ApiError`) — see
-   [api-integration.md](api-integration.md#1-api-client).
-3. MSW handlers mirroring
-   [cce-admin-service/docs/api-reference.md](../../cce-admin-service/docs/api-reference.md), including
-   a toggleable `KEYCLOAK_ERROR` response.
-4. App shell: sidebar from the menu keys in the login token (`menu-<key>` roles on `cce-admin-ui`; a role sees only the tabs it carries — see [architecture-overview.md §3](architecture-overview.md#3-application-architecture)) + header from `GET /me`. Milestone 8: the Protocols tab calls `cce-protocol-service` through the gateway — the dev server forwards `/v1/protocol` to the local gateway (`:8090`), which routes it to the protocol service on `:8091`.
-5. Screens in PRD milestone order: Roles (F2) → Permissions tab (F3) → Users (F4) → Menus (F5) — see
-   [cce-admin-ui-subtasks.txt] for the exact dependency-ordered breakdown.
-
-## 4. Scripts
-
-`npm run dev` (port 3002), `build` (`tsc -b` then Vite), `test`, `test:ci`, `lint`.
-
-## 5. Running against the real backend
-
-Once `cce-admin-service` is up locally (its own developer-setup.md), point this app at it directly
-via the Vite proxy above — no MSW. The sidebar needs the menu roles in Keycloak: the admin service creates the
-`menu-admin-*` roles on `cce-admin-ui` and puts them inside the console roles (improve/keycloak-menus phase 3). A tab
-change made on a role's Menus tab shows at the next token renewal; switching away from the browser tab and back renews
-it at once. Run the PRD's scenarios S1–S6 end to end before considering a
-milestone done (same E2E gate as the backend).
-
-### Running the Protocols page locally (Milestone 8)
-
-The page needs the whole chain, not just this app: Vite (`:3002`) → local gateway (`:8090`) → `cce-protocol-service`
-(`:8091`). Start the protocol service with `SERVER_PORT=8091 ./gradlew bootRun` and the gateway with
-`cce-admin-service/scripts/run-gateway-local.sh` (it routes `/v1/protocol/**`), and sign in as a `SUPER_ADMIN` once
-`cce-admin-service` has applied its migrations (see that repo's developer-setup). The gateway re-reads its rules on its own
-timer, so nothing needs a restart. If the
-protocol service is stopped, the page says "Protocol service unavailable" (the gateway answers `500`). To try the
-upload, use a copy of `emr-service-protocol.json` with a **different `version`** — the original is usually already
-loaded — and retire only that copy: retiring a protocol stops it matching events.
+Tests use MSW for API calls and set the login token directly for the sidebar; see
+[api-integration.md §5](api-integration.md#5-test-mocks).
