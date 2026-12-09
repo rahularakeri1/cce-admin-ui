@@ -1,9 +1,8 @@
 import type { ReactNode } from "react";
 import { Navigate, NavLink, Route, Routes } from "react-router-dom";
-import { useMe } from "./hooks/useMe";
+import { useSignedInUser } from "./hooks/useSignedInUser";
 import { useAdminMenus } from "./hooks/useAdminMenus";
 import { logout } from "./auth/keycloak";
-import { ApiError } from "./api/client";
 import type { AdminTab } from "./lib/adminTabs";
 import RolesListPage from "./pages/RolesListPage";
 import UserCreatePage from "./pages/UserCreatePage";
@@ -70,7 +69,7 @@ function AdminRoutes({ tabs }: { tabs: AdminTab[] }) {
 }
 
 export default function App() {
-  const { data: me, isLoading, error } = useMe();
+  const { username } = useSignedInUser();
   // Fixed order from lib/adminTabs.ts, so the first one is the landing page.
   const tabs = useAdminMenus();
   const body: ReactNode = tabs.length > 0 ? <AdminRoutes tabs={tabs} /> : <NoAccess />;
@@ -101,22 +100,7 @@ export default function App() {
       <div className="flex flex-1 flex-col">
         <header className="flex items-center justify-between border-b border-gray-200 bg-white px-6 py-3">
           <div className="text-sm text-gray-600">
-            {isLoading ? (
-              "Loading…"
-            ) : me ? (
-              <>
-                Signed in as <span className="font-medium text-gray-900">{me.username}</span>{" "}
-                <span className="text-gray-400">
-                  ({me.roles.length > 0 ? me.roles.join(", ") : "no roles"})
-                </span>
-              </>
-            ) : error instanceof ApiError && error.status === 403 ? (
-              <span className="text-red-700">
-                Your account has no access to the admin console — ask a Super Admin to add you.
-              </span>
-            ) : (
-              <span className="text-red-700">Could not load your profile — try reloading.</span>
-            )}
+            Signed in as <span className="font-medium text-gray-900">{username ?? "unknown user"}</span>
           </div>
           <button
             type="button"

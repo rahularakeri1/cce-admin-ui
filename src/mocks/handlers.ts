@@ -1,4 +1,5 @@
 import { http, HttpResponse } from "msw";
+import { MENU_CATALOG, type Menu } from "../lib/menuCatalog";
 
 const BASE = "*/admin/v1";
 
@@ -36,25 +37,9 @@ export interface MockUser {
   createdAt: string;
 }
 
-// One entry of GET /menus: the fixed list of pages (cce-admin-service MenuCatalog) — no id, no on/off switch.
-export interface MockMenu {
-  menuKey: string;
-  console: string;
-  label: string;
-  path: string;
-  icon: string | null;
-  sortOrder: number;
-}
-
-// Three of the Insights pages, then the three admin console tabs — the order GET /menus answers in.
-const seedMenus = (): MockMenu[] => [
-  { menuKey: "dashboard", console: "INSIGHTS", label: "Dashboard", path: "/", icon: "ChartBarIcon", sortOrder: 1 },
-  { menuKey: "facilities", console: "INSIGHTS", label: "Facilities", path: "/facilities", icon: "BuildingOffice2Icon", sortOrder: 2 },
-  { menuKey: "compliance", console: "INSIGHTS", label: "Compliance", path: "/compliance", icon: "ClipboardDocumentCheckIcon", sortOrder: 3 },
-  { menuKey: "admin-users", console: "ADMIN", label: "Users", path: "/users", icon: "UsersIcon", sortOrder: 1 },
-  { menuKey: "admin-roles", console: "ADMIN", label: "Roles", path: "/roles", icon: "ShieldCheckIcon", sortOrder: 2 },
-  { menuKey: "admin-protocols", console: "ADMIN", label: "Protocols", path: "/protocols", icon: "DocumentTextIcon", sortOrder: 3 },
-];
+// The fixed list of menus the server knows (cce-admin-service MenuCatalog), from the console's own copy.
+export type MockMenu = Menu;
+const seedMenus = (): MockMenu[] => [...MENU_CATALOG];
 
 // Mirrors cce-protocol-service's ProtocolDefinitionDto (see cce-admin-service docs/api-reference.md, Protocols).
 export interface MockProtocol {
@@ -104,7 +89,6 @@ export const mockDb = {
   roles: seedRoles(),
   // role id -> the menu keys it holds (in Keycloak, as menu roles inside the role)
   roleMenus: {} as Record<string, string[]>,
-  menuLoadFailNext: null as { status: number; code: string; message: string } | null,
   users: [] as MockUser[],
   // The next call to any /users/:id action answers with this error, once — lets a test stage 409s/502s.
   failNext: null as { status: number; code: string; message: string } | null,
@@ -135,7 +119,6 @@ export function resetMockDb() {
   mockDb.menus = seedMenus();
   mockDb.roles = seedRoles();
   mockDb.roleMenus = {};
-  mockDb.menuLoadFailNext = null;
   mockDb.users = [];
   mockDb.failNext = null;
   mockDb.lastUserPut = null;
@@ -247,13 +230,8 @@ export const handlers = [
   }),
 
   // ---- cce-admin-service ----------------------------------------------------------------------------
-  http.get(`${BASE}/me`, () =>
-    HttpResponse.json({
-      data: { id: "u-1", username: "jdoe", roles: ["SUPER_ADMIN"], facilityScope: null },
-    }),
-  ),
-
-  // No GET /me/menus: this console draws its tabs from the login token. Any call to it fails the request (unhandled).
+  // No GET /me, /me/menus or /menus: the console reads the signed-in user and its tabs from the login token, and keeps
+  // the list of menus in code (lib/menuCatalog.ts). Any call to them fails the test (unhandled request).
 
   // Mirrors GET /users: filters + server-side paging, newest first.
   http.get(`${BASE}/users`, ({ request }) => {
@@ -523,15 +501,6 @@ export const handlers = [
     }
     mockDb.permissions[roleId] = body.permissions.map((p, i) => ({ id: i + 1, ...p }));
     return HttpResponse.json({ data: { permissions: mockDb.permissions[roleId] } });
-  }),
-
-  // GET is all there is: the list is fixed in the service's code, so PUT /menus/:id and PUT /menus/order are gone (405).
-  http.get(`${BASE}/menus`, () => {
-    // Its own one-shot switch, so a failure staged for another endpoint can't be consumed by the catalog read.
-    const fail = mockDb.menuLoadFailNext;
-    mockDb.menuLoadFailNext = null;
-    if (fail) return HttpResponse.json({ error: { code: fail.code, message: fail.message } }, { status: fail.status });
-    return HttpResponse.json({ data: sortedMenus() });
   }),
 
   http.get(`${BASE}/health`, () => HttpResponse.json({ status: "UP" })),

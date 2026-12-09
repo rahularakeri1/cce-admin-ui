@@ -9,7 +9,7 @@ import { ApiError } from "../api/client";
 import type { User } from "../api/users";
 import { InlineForbidden } from "../components/InlineForbidden";
 import { KeycloakErrorNotice } from "../components/KeycloakErrorNotice";
-import { useMe } from "../hooks/useMe";
+import { useSignedInUser } from "../hooks/useSignedInUser";
 import { useReplaceUserRoles, useResetUserPassword, useSetUserStatus, useUpdateUser, useUser } from "../hooks/useUser";
 import { useRoles } from "../hooks/useRoles";
 import { updateUserSchema, type UpdateUserForm } from "../schemas/user";
@@ -286,7 +286,7 @@ function PasswordSection({ user }: { user: User }) {
 export default function UserDetailPage() {
   const { id = "" } = useParams();
   const { data: user, isLoading, error } = useUser(id);
-  const me = useMe();
+  const me = useSignedInUser();
 
   if (isLoading) return <p className="text-sm text-gray-500">Loading user…</p>;
   if (error instanceof ApiError && error.status === 404) {
@@ -332,7 +332,7 @@ export default function UserDetailPage() {
       )}
       <ProfileSection user={user} readOnly={user.isSystem} />
       <RolesSection user={user} readOnly={user.isSystem} />
-      <StatusSection user={user} isSelf={me.data?.id === user.id} />
+      <StatusSection user={user} isSelf={me.id === user.id} />
       <PasswordSection user={user} />
     </div>
   );

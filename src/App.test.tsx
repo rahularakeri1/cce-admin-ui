@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { http, HttpResponse } from "msw";
 import { server } from "./mocks/server";
 import { mockDb } from "./mocks/handlers";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import App from "./App";
@@ -40,26 +40,29 @@ describe("App shell — sidebar from the login token", () => {
     expect(within(sidebar()).getByRole("link", { name: "Protocols" })).toHaveAttribute("href", "/protocols");
   });
 
-  it("never asks the admin service for the menus (no GET /me/menus)", async () => {
-    let menuCalls = 0;
+  it("never asks the admin service who is signed in or what the menus are (no GET /me, /me/menus, /menus)", async () => {
+    let calls = 0;
+    const count = () => {
+      calls += 1;
+      return HttpResponse.json({ data: [] });
+    };
     server.use(
-      http.get("*/admin/v1/me/menus", () => {
-        menuCalls += 1;
-        return HttpResponse.json({ data: [] });
-      }),
+      http.get("*/admin/v1/me", count),
+      http.get("*/admin/v1/me/menus", count),
+      http.get("*/admin/v1/menus", count),
     );
     renderApp();
     await within(sidebar()).findByRole("link", { name: "Users" });
-    await screen.findByText("jdoe"); // the profile call has been answered too
-    expect(menuCalls).toBe(0);
+    await screen.findByRole("heading", { name: "Users" });
+    expect(calls).toBe(0);
   });
 
-  it("keeps the sidebar when the admin service is down — only the header says the profile failed", async () => {
+  it("keeps the sidebar and the header when the admin service is down", async () => {
     server.use(
-      http.get("*/admin/v1/me", () => HttpResponse.json({ error: { code: "INTERNAL", message: "down" } }, { status: 500 })),
+      http.all("*/admin/v1/*", () => HttpResponse.json({ error: { code: "INTERNAL", message: "down" } }, { status: 500 })),
     );
     renderApp();
-    expect(await screen.findByText(/Could not load your profile/)).toBeInTheDocument();
+    expect(await screen.findByText("jdoe")).toBeInTheDocument();
     expect(linkNames()).toEqual(["Users", "Roles", "Protocols"]);
   });
 
@@ -187,30 +190,24 @@ describe("App shell — sidebar from the login token", () => {
 });
 
 describe("App shell — signed-in user", () => {
-  it("shows the real signed-in user from GET /me once it resolves", async () => {
+  it("shows the signed-in user from the token's preferred_username", () => {
     renderApp();
-    expect(await screen.findByText("jdoe")).toBeInTheDocument();
-    expect(screen.getByText("(SUPER_ADMIN)")).toBeInTheDocument();
+    expect(screen.getByText("jdoe")).toBeInTheDocument();
   });
 
-  it("explains a 403 (no local admin account) instead of saying 'Not signed in'", async () => {
-    server.use(
-      http.get("*/admin/v1/me", () =>
-        HttpResponse.json({ error: { code: "FORBIDDEN", message: "No local user" } }, { status: 403 }),
-      ),
-    );
+  it("follows a renewed token that names another user", async () => {
     renderApp();
-    expect(await screen.findByText(/has no access to the admin console/i)).toBeInTheDocument();
+    expect(screen.getByText("jdoe")).toBeInTheDocument();
+    act(() => {
+      keycloak.tokenParsed = { ...tokenWithClientRoles(["menu-admin-users"]), preferred_username: "mira" };
+      keycloak.onAuthRefreshSuccess?.();
+    });
+    expect(await screen.findByText("mira")).toBeInTheDocument();
   });
 
-  it("shows 'no roles' for a user with an empty role list", async () => {
-    server.use(
-      http.get("*/admin/v1/me", () =>
-        HttpResponse.json({ data: { id: "u-9", username: "norole", roles: [], facilityScope: null } }),
-      ),
-    );
+  it("says 'unknown user' when the token has no preferred_username", () => {
+    keycloak.tokenParsed = { ...tokenWithClientRoles(["menu-admin-users"]), preferred_username: undefined };
     renderApp();
-    expect(await screen.findByText("norole")).toBeInTheDocument();
-    expect(screen.getByText("(no roles)")).toBeInTheDocument();
+    expect(screen.getByText("unknown user")).toBeInTheDocument();
   });
 });

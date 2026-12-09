@@ -1,13 +1,12 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { LockClosedIcon } from "@heroicons/react/24/outline";
 import { ApiError } from "../api/client";
-import type { Menu } from "../api/menus";
+import { MENUS_BY_KEY, type Menu } from "../lib/menuCatalog";
 import type { Role } from "../api/roles";
 import { InlineForbidden } from "../components/InlineForbidden";
-import { useMenuCatalog } from "../hooks/useMenus";
 import { useRoleMenuKeys } from "../hooks/useRoleMenus";
 import { useCreateRole, useDeleteRole, useRoles } from "../hooks/useRoles";
 import { createRoleSchema, type CreateRoleForm } from "../schemas/role";
@@ -134,7 +133,7 @@ function CreateRoleFormPanel({ onDone }: { onDone: () => void }) {
  * colour and a tooltip. The pages themselves are static (fixed in code), so there is no separate Menus screen: the menus
  * are read here and changed on the role's Menus tab.
  */
-function RoleMenus({ role, catalog }: { role: Role; catalog: Map<string, Menu> }) {
+function RoleMenus({ role, catalog }: { role: Role; catalog: ReadonlyMap<string, Menu> }) {
   const { data: keys, isLoading, error } = useRoleMenuKeys(role.id);
   if (isLoading) return <span className="text-xs text-gray-400">Loading…</span>;
   if (error || !keys) {
@@ -166,7 +165,7 @@ function RoleMenus({ role, catalog }: { role: Role; catalog: Map<string, Menu> }
   );
 }
 
-function RoleRow({ role, catalog }: { role: Role; catalog: Map<string, Menu> }) {
+function RoleRow({ role, catalog }: { role: Role; catalog: ReadonlyMap<string, Menu> }) {
   const del = useDeleteRole();
   const [confirming, setConfirming] = useState(false);
   const error = del.error instanceof ApiError ? del.error : null;
@@ -231,8 +230,7 @@ function RoleRow({ role, catalog }: { role: Role; catalog: Map<string, Menu> }) 
 
 export default function RolesListPage() {
   const { data: roles, isLoading, error } = useRoles();
-  const menuCatalog = useMenuCatalog();
-  const catalog = useMemo(() => new Map((menuCatalog.data ?? []).map((m) => [m.menuKey, m])), [menuCatalog.data]);
+  const catalog = MENUS_BY_KEY;
   const [showForm, setShowForm] = useState(false);
 
   return (

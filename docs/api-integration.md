@@ -51,8 +51,6 @@ One module per resource builds on it, each a small set of typed functions. No co
 |---|---|---|
 | `api/users.ts` | `listUsers`, `createUser`, `getUser`, `updateUser`, `setUserStatus`, `replaceUserRoles`, `resetUserPassword` | `/users…` |
 | `api/roles.ts` | `listRoles`, `getRole`, `createRole`, `deleteRole`, `getRoleMenuKeys`, `replaceRoleMenus`, `getRolePermissions`, `replaceRolePermissions` | `/roles…` |
-| `api/menus.ts` | `listMenus` | `GET /menus` (the fixed list of menus) |
-| `api/me.ts` | `getMe` | `GET /me` |
 | `api/protocols.ts` | list, get, upload, retire | `cce-protocol-service` through the gateway, via `api/protocolClient.ts` |
 
 What each function returns:

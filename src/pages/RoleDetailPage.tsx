@@ -4,8 +4,7 @@ import { LockClosedIcon } from "@heroicons/react/24/outline";
 import { ApiError } from "../api/client";
 import { InlineForbidden } from "../components/InlineForbidden";
 import { KeycloakErrorNotice } from "../components/KeycloakErrorNotice";
-import { SUPER_ADMIN_ONLY_MENU_KEYS, type Menu } from "../api/menus";
-import { useMenuCatalog } from "../hooks/useMenus";
+import { MENU_CATALOG, SUPER_ADMIN_ONLY_MENU_KEYS, type Menu } from "../lib/menuCatalog";
 import { useRoleMenuKeys, useSaveRoleMenus } from "../hooks/useRoleMenus";
 import { useRole } from "../hooks/useRoles";
 
@@ -84,16 +83,15 @@ const GROUPS: { console: Menu["console"]; title: string }[] = [
 export function RoleMenusTab() {
   const { id = "" } = useParams();
   const { data: role } = useRole(id);
-  const catalog = useMenuCatalog();
   const saved = useRoleMenuKeys(id);
   const save = useSaveRoleMenus(id);
   // null = no local edits yet; the checkboxes then mirror what the server last returned.
   const [draft, setDraft] = useState<Set<string> | null>(null);
 
-  if (catalog.isLoading || saved.isLoading) return <p className="text-sm text-gray-500">Loading menus…</p>;
-  const failure = catalog.error ?? saved.error;
+  if (saved.isLoading) return <p className="text-sm text-gray-500">Loading menus…</p>;
+  const failure = saved.error;
   if (failure instanceof ApiError && failure.status === 403) return <InlineForbidden message="You can't view menus." />;
-  if (failure || !catalog.data || !saved.data)
+  if (failure || !saved.data)
     return <p role="alert" className="text-sm text-red-700">Could not load menus — try reloading.</p>;
 
   const serverSet = new Set(saved.data);
@@ -103,7 +101,7 @@ export function RoleMenusTab() {
   const roleName = role?.name ?? "";
   const isSuperAdmin = roleName === "SUPER_ADMIN";
   // A locked tab is always sent ticked, whatever the last response said.
-  const locked = catalog.data.filter((m) => menuState(m, roleName) === "locked").map((m) => m.menuKey);
+  const locked = MENU_CATALOG.filter((m) => menuState(m, roleName) === "locked").map((m) => m.menuKey);
   const effective = new Set([...selected, ...locked]);
 
   function toggle(menuKey: string) {
@@ -131,7 +129,7 @@ export function RoleMenusTab() {
       )}
       <div className="space-y-4">
         {GROUPS.map((group) => {
-          const items = catalog.data.filter((m) => m.console === group.console);
+          const items = MENU_CATALOG.filter((m) => m.console === group.console);
           if (items.length === 0) return null;
           return (
             <section key={group.console} aria-labelledby={`menus-${group.console}`} className="rounded-md border border-gray-200 bg-white p-4">
