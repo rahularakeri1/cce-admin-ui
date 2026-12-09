@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import App from "./App";
 import keycloak from "./auth/keycloak";
-import { renewTokenWith, setTokenMenuKeys, tokenWithClientRoles } from "./test-utils/token";
+import { renewTokenWith, setTokenMenuKeys, tokenWithMenus } from "./test-utils/token";
 
 function LocationProbe() {
   return <div data-testid="location">{useLocation().pathname}</div>;
@@ -74,12 +74,12 @@ describe("App shell — sidebar from the login token", () => {
     expect(screen.getByRole("heading", { name: "Protocols" })).toBeInTheDocument();
   });
 
-  it("ignores roles that aren't this console's menus: other clients, no menu- prefix, keys it has no tab for", async () => {
+  it("ignores what isn't this console's menus: the Insights claim, roles, keys it has no tab for", async () => {
     keycloak.tokenParsed = {
-      ...tokenWithClientRoles(["menu-admin-protocols", "menu-admin-future", "menu-dashboard", "admin-users", "menu-"]),
-      realm_access: { roles: ["menu-admin-roles"] },
+      ...tokenWithMenus(["admin-protocols", "admin-future", "dashboard", ""]),
+      realm_access: { roles: ["admin-roles"] },
+      cce_insights_menus: ["admin-users"],
     };
-    keycloak.tokenParsed.resource_access!["cce-insights-ui"] = { roles: ["menu-admin-users", "menu-dashboard"] };
     renderApp("/");
     await within(sidebar()).findByRole("link", { name: "Protocols" });
     expect(linkNames()).toEqual(["Protocols"]);
@@ -199,14 +199,14 @@ describe("App shell — signed-in user", () => {
     renderApp();
     expect(screen.getByText("jdoe")).toBeInTheDocument();
     act(() => {
-      keycloak.tokenParsed = { ...tokenWithClientRoles(["menu-admin-users"]), preferred_username: "mira" };
+      keycloak.tokenParsed = { ...tokenWithMenus(["admin-users"]), preferred_username: "mira" };
       keycloak.onAuthRefreshSuccess?.();
     });
     expect(await screen.findByText("mira")).toBeInTheDocument();
   });
 
   it("says 'unknown user' when the token has no preferred_username", () => {
-    keycloak.tokenParsed = { ...tokenWithClientRoles(["menu-admin-users"]), preferred_username: undefined };
+    keycloak.tokenParsed = { ...tokenWithMenus(["admin-users"]), preferred_username: undefined };
     renderApp();
     expect(screen.getByText("unknown user")).toBeInTheDocument();
   });

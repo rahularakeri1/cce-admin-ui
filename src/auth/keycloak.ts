@@ -9,25 +9,19 @@ const keycloak = new Keycloak({
 });
 
 /**
- * The Keycloak client whose roles name this console's tabs (`menu-admin-users`, …). Kept apart from the login client
- * (VITE_KEYCLOAK_CLIENT_ID) because a test copy of that client (e.g. `cce-admin-ui-menus`) may be used to sign in while
- * the menu roles stay on `cce-admin-ui`. See docs/architecture-overview.md §4.
+ * The access-token claim with this console's menu keys. cce-admin-service copies the menus of all the user's roles onto
+ * the user, and the realm's `cce-profile` scope puts them into the token. See docs/architecture-overview.md §4.
  */
-export const MENU_ROLES_CLIENT: string = import.meta.env.VITE_MENU_ROLES_CLIENT || "cce-admin-ui";
-
-/** A menu role is named `menu-<menu key>`; any other role on the client is not a menu. */
-const MENU_ROLE_PREFIX = "menu-";
+export const ADMIN_MENUS_CLAIM = "cce_admin_menus";
 
 /**
- * The menu keys a parsed access token carries for one client: its roles under `resource_access[client].roles` that
- * start with `menu-`, with the prefix taken off (`menu-admin-users` → `admin-users`). Keycloak puts them there itself,
- * from the composite console roles the person holds.
+ * The menu keys a parsed access token carries for this console: the values of `cce_admin_menus` (a list; Keycloak sends a
+ * single string for one value when the mapper is not multi-valued). Anything that is not a non-empty string is ignored.
  */
-export function menuKeysFromToken(token: KeycloakTokenParsed | undefined, client: string = MENU_ROLES_CLIENT): string[] {
-  const roles = token?.resource_access?.[client]?.roles ?? [];
-  return roles
-    .filter((role) => role.startsWith(MENU_ROLE_PREFIX) && role.length > MENU_ROLE_PREFIX.length)
-    .map((role) => role.slice(MENU_ROLE_PREFIX.length));
+export function menuKeysFromToken(token: KeycloakTokenParsed | undefined): string[] {
+  const claim: unknown = token?.[ADMIN_MENUS_CLAIM];
+  const values = Array.isArray(claim) ? claim : claim === undefined || claim === null ? [] : [claim];
+  return values.filter((value): value is string => typeof value === "string" && value.length > 0);
 }
 
 // ---- token changes, for React (useSyncExternalStore) -----------------------------------------------------------------

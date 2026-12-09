@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import keycloak, { getMenuKeys, MENU_ROLES_CLIENT, menuKeysFromToken, subscribeToken } from "./keycloak";
-import { tokenWithClientRoles } from "../test-utils/token";
+import keycloak, { ADMIN_MENUS_CLAIM, getMenuKeys, menuKeysFromToken, subscribeToken } from "./keycloak";
+import { tokenWithMenus } from "../test-utils/token";
 
 /** A fresh copy of the module (and its Keycloak instance), so module state such as the focus throttle starts clean. */
 async function freshModule() {
@@ -20,54 +20,45 @@ afterEach(() => {
 });
 
 describe("menu keys from the access token", () => {
-  it("takes the menu- roles of the menu-roles client, without the prefix, and nothing else", () => {
-    const token = tokenWithClientRoles(["menu-admin-users", "uma_protection", "menu-admin-protocols", "menu-"]);
+  it("takes the values of cce_admin_menus and nothing else", () => {
+    const token = tokenWithMenus(["admin-users", "admin-protocols"]);
     expect(menuKeysFromToken(token)).toEqual(["admin-users", "admin-protocols"]);
   });
 
-  it("ignores other clients and realm roles, even when they look like menus", () => {
-    const token = tokenWithClientRoles(["menu-admin-roles"]);
-    token.realm_access = { roles: ["menu-admin-users"] };
-    token.resource_access!["cce-insights-ui"] = { roles: ["menu-dashboard", "menu-admin-users"] };
+  it("ignores the Insights claim and roles, even when they look like menus", () => {
+    const token = tokenWithMenus(["admin-roles"]);
+    token.realm_access = { roles: ["admin-users"] };
+    token.cce_insights_menus = ["admin-users"];
     expect(menuKeysFromToken(token)).toEqual(["admin-roles"]);
   });
 
-  it("is empty for no token, no resource_access, or no entry for the client", () => {
+  it("reads a single string as one key, and skips empty or non-string values", () => {
+    expect(menuKeysFromToken({ [ADMIN_MENUS_CLAIM]: "admin-protocols" })).toEqual(["admin-protocols"]);
+    expect(menuKeysFromToken({ [ADMIN_MENUS_CLAIM]: ["admin-users", "", 7, null] })).toEqual(["admin-users"]);
+  });
+
+  it("is empty for no token or no claim", () => {
     expect(menuKeysFromToken(undefined)).toEqual([]);
     expect(menuKeysFromToken({ preferred_username: "jdoe" })).toEqual([]);
-    expect(menuKeysFromToken(tokenWithClientRoles(["menu-admin-users"], "cce-insights-ui"))).toEqual([]);
+    expect(menuKeysFromToken({ [ADMIN_MENUS_CLAIM]: null })).toEqual([]);
   });
 
-  it("reads the client it is given", () => {
-    const token = tokenWithClientRoles(["menu-admin-protocols"], "cce-admin-ui-menus");
-    expect(menuKeysFromToken(token, "cce-admin-ui-menus")).toEqual(["admin-protocols"]);
-  });
-
-  it("reads client cce-admin-ui unless VITE_MENU_ROLES_CLIENT names another", async () => {
-    expect(MENU_ROLES_CLIENT).toBe("cce-admin-ui");
-
-    vi.stubEnv("VITE_MENU_ROLES_CLIENT", "cce-admin-ui-copy");
+  it("does not depend on the client the user signs in through (a test copy)", async () => {
+    vi.stubEnv("VITE_KEYCLOAK_CLIENT_ID", "cce-admin-ui-menus");
     const mod = await freshModule();
-    expect(mod.MENU_ROLES_CLIENT).toBe("cce-admin-ui-copy");
-    mod.default.tokenParsed = tokenWithClientRoles(["menu-admin-roles"], "cce-admin-ui-copy");
+    mod.default.tokenParsed = tokenWithMenus(["admin-roles"]);
     expect(mod.getMenuKeys()).toEqual(["admin-roles"]);
   });
 
-  it("signing in through another client (a test copy) still reads the menus on cce-admin-ui", async () => {
-    vi.stubEnv("VITE_KEYCLOAK_CLIENT_ID", "cce-admin-ui-menus");
-    const mod = await freshModule();
-    expect(mod.MENU_ROLES_CLIENT).toBe("cce-admin-ui");
-  });
-
   it("getMenuKeys reads the current token and keeps the same array while the keys don't change", () => {
-    keycloak.tokenParsed = tokenWithClientRoles(["menu-admin-users", "menu-admin-roles"]);
+    keycloak.tokenParsed = tokenWithMenus(["admin-users", "admin-roles"]);
     const first = getMenuKeys();
     expect(first).toEqual(["admin-users", "admin-roles"]);
 
-    keycloak.tokenParsed = tokenWithClientRoles(["menu-admin-users", "menu-admin-roles"]); // renewed, same keys
+    keycloak.tokenParsed = tokenWithMenus(["admin-users", "admin-roles"]); // renewed, same keys
     expect(getMenuKeys()).toBe(first);
 
-    keycloak.tokenParsed = tokenWithClientRoles(["menu-admin-users"]);
+    keycloak.tokenParsed = tokenWithMenus(["admin-users"]);
     expect(getMenuKeys()).toEqual(["admin-users"]);
     expect(getMenuKeys()).not.toBe(first);
   });
