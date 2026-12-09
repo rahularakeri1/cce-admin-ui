@@ -151,7 +151,7 @@ Hiding a tab is convenience, not security. `cce-admin-service` refuses every man
 |---|---|---|
 | `pages/` | One component per screen | Uses `hooks/` and `components/`; never calls `api/` directly |
 | `components/` | Shared pieces (`KeycloakErrorNotice`, `InlineForbidden`) | No data fetching |
-| `hooks/` | TanStack Query wrappers, one per endpoint group; `useAdminMenus` reads the token, not the API | Return `{ data, isLoading, error }` |
+| `hooks/` | TanStack Query wrappers, one per endpoint group; `useAdminMenus` and `useSignedInUser` read the token, not the API | Query hooks return `{ data, isLoading, error }` |
 | `api/` | Typed `fetch` wrappers, one module per resource | No React. `client.ts` handles the admin service's `{ data, pagination?, warnings? }` and `{ error: { code, message } }` bodies; `protocolClient.ts` handles the protocol service, whose bodies differ, by HTTP status |
 | `auth/` | Keycloak sign-in, token renewal, menu keys from the token | Sign-in completes before render |
 | `schemas/` | Zod schemas | Mirror the server's rules (for example `UPPER_SNAKE_CASE` role names) so a mistake shows before a request; the server's answer still wins |

@@ -115,6 +115,11 @@ export function getUsername(): string | undefined {
   return keycloak.tokenParsed?.preferred_username;
 }
 
+/** The signed-in user's Keycloak id (the token's `sub`), the same id the admin service uses for users. */
+export function getUserId(): string | undefined {
+  return keycloak.tokenParsed?.sub;
+}
+
 export function logout(): void {
   if (refreshIntervalId) {
     window.clearInterval(refreshIntervalId);

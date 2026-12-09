@@ -9,6 +9,7 @@ export const ALL_ADMIN_MENU_KEYS: readonly string[] = ADMIN_TABS.map((tab) => ta
 /** A parsed access token shaped like Keycloak's, with `roles` on the menu-roles client (and some unrelated roles). */
 export function tokenWithClientRoles(roles: readonly string[], client: string = MENU_ROLES_CLIENT): KeycloakTokenParsed {
   return {
+    sub: "u-1",
     preferred_username: "jdoe",
     realm_access: { roles: ["SUPER_ADMIN", "default-roles-cce", "offline_access"] },
     resource_access: {

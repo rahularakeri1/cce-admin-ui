@@ -8,7 +8,7 @@ import { server } from "../mocks/server";
 import { mockDb, failureFlags, type MockUser } from "../mocks/handlers";
 import UserDetailPage from "./UserDetailPage";
 
-// /me (see handlers.ts) answers as user "u-1", so a user with id "u-1" is "yourself".
+// The test token (test-utils/token.ts) has sub "u-1", so a user with id "u-1" is "yourself".
 function seed(over: Partial<MockUser> = {}): MockUser {
   const u: MockUser = {
     id: "u-7",
@@ -297,7 +297,7 @@ describe("UserDetailPage", () => {
   });
 
   it("offers no Deactivate button on your own account", async () => {
-    seed({ id: "u-1", username: "jdoe" }); // /me answers as u-1
+    seed({ id: "u-1", username: "jdoe" }); // the token's sub is u-1
     renderPage("u-1");
     await screen.findByRole("heading", { name: "Mira Live" });
 
