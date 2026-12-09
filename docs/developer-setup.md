@@ -42,7 +42,6 @@ The Vite dev server forwards API calls, so the browser talks only to `localhost:
 | `VITE_KEYCLOAK_URL` | `<page origin>/auth` | Locally `http://localhost:8081` |
 | `VITE_KEYCLOAK_REALM` | none, required | `cce` locally, the same realm as `cce-insights-ui` |
 | `VITE_KEYCLOAK_CLIENT_ID` | `cce-admin-ui` | Its own public client with PKCE. The realm seed does not contain it; create it in the Keycloak admin console (redirect URI `http://localhost:3002/*`) |
-| `VITE_MENU_ROLES_CLIENT` | `cce-admin-ui` | The client whose `menu-<key>` roles are this console's tabs. Change it only when signing in through another client while the menu roles stay on `cce-admin-ui`. Must equal the service's `KEYCLOAK_ADMIN_MENU_CLIENT_ID` |
 | `VITE_API_BASE_URL` | `""` | Put in front of `/admin/v1` and `/v1/protocol`. Empty locally, because the dev server forwards |
 | `ADMIN_SERVICE_URL` | `http://localhost:8085` | Dev server only: where `/admin/v1` is forwarded |
 | `PORT` | `3002` | Dev server only |
@@ -54,8 +53,9 @@ The Vite dev server forwards API calls, so the browser talks only to `localhost:
 Start `cce-admin-service` first (its developer-setup). Then:
 
 - **Sign in as a `SUPER_ADMIN`.** The first one is made with the service's `scripts/bootstrap-admin.sh`.
-- **The sidebar needs the menu roles in Keycloak.** At startup `cce-admin-service` creates the `menu-admin-*` roles on
-  `cce-admin-ui` and gives `SUPER_ADMIN` every menu. A user with no tab sees "No access to the admin console".
+- **The sidebar needs the menu claim.** The service's `scripts/setup-realm-attributes.py` adds the `cce_admin_menus`
+  mapper; `cce-admin-service` gives `SUPER_ADMIN` every menu and writes each user's copy. A user with no tab sees "No
+  access to the admin console".
 - **Menu changes show at token renewal.** A change made on a role's Menus tab shows at the user's next token renewal.
   Switching away from the browser tab and back renews it at once.
 - **Invitation emails.** Creating a user makes Keycloak send an email. Locally, run the service's
