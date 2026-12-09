@@ -71,7 +71,7 @@ The Protocols screens need the whole chain: the dev server (`:3002`) → the loc
    the origin `http://localhost:3002`.
 3. Sign in as a `SUPER_ADMIN`. Its protocol rules come from the admin service's migrations.
 
-The gateway re-reads its rules on its own timer, so nothing needs a restart. If the protocol service is stopped, the
+The gateway re-reads its rules every `PERMISSIONS_REFRESH_INTERVAL` (5 minutes by default), so nothing needs a restart. If the protocol service is stopped, the
 screens say "Protocol service unavailable".
 
 To try an upload, use a copy of `emr-service-protocol.json` with a **different `version`**, because the original is
