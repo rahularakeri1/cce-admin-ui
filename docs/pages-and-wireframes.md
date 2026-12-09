@@ -20,8 +20,8 @@ endpoints behind each screen are in
 ## 1. Sidebar and landing
 
 - **Tabs from the login token.** The console has three tabs, always in this order: **Users**, **Roles**, **Protocols**.
-  A user sees the ones their token holds (the client roles `menu-admin-users`, `menu-admin-roles` and
-  `menu-admin-protocols` on `cce-admin-ui`). A `SUPER_ADMIN` sees all three; any other role sees only the tabs it holds.
+  A user sees the ones their token holds (the claim `cce_admin_menus`, with the keys `admin-users`, `admin-roles` and
+  `admin-protocols`). A `SUPER_ADMIN` sees all three; any other role sees only the tabs it holds.
   The sidebar never asks the admin service, so it works even when that service is down. See
   [architecture-overview.md §4](architecture-overview.md#4-the-sidebar-comes-from-the-login-token).
 - **Landing.** After sign-in a user lands on their first allowed tab. A URL for a tab they don't have redirects there too.

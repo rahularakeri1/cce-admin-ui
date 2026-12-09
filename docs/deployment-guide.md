@@ -27,7 +27,6 @@ runtime:
 | `VITE_KEYCLOAK_URL` | The environment's Keycloak base URL. Leave it unset if Keycloak is served at `<console origin>/auth` |
 | `VITE_KEYCLOAK_REALM` | `cce` |
 | `VITE_KEYCLOAK_CLIENT_ID` | `cce-admin-ui` |
-| `VITE_MENU_ROLES_CLIENT` | `cce-admin-ui` (must equal the service's `KEYCLOAK_ADMIN_MENU_CLIENT_ID`) |
 | `VITE_API_BASE_URL` | Empty when the web server forwards the API paths (below); otherwise the gateway's URL |
 
 ## 2. Serving
@@ -72,10 +71,10 @@ An example with Caddy:
 - **A Keycloak client `cce-admin-ui`** (public, Authorization Code + PKCE) exists in the realm, with the console's URL as
   a valid redirect URI. The realm seed (`deploy-scripts/k8s/seeds/cce-realm.json`) does not contain it, so create it or
   add it to the seed.
-- **The client keeps *Full scope allowed*** (the default) and the realm's `roles` client scope. Keycloak then puts the
-  menu roles in the token through its standard "User Client Role" mapper; without them the sidebar shows nothing.
-- **The menu roles exist.** `cce-admin-service` creates `menu-admin-users`, `menu-admin-roles` and
-  `menu-admin-protocols` on `cce-admin-ui` at startup and gives `SUPER_ADMIN` every menu.
+- **The client has the `cce-profile` default scope**, with its `cce_admin_menus` mapper. The service's
+  `scripts/setup-realm-attributes.py` adds both. Without them the token has no menus and the sidebar shows nothing.
+- **Upgrading from menu roles:** deploy this console after `cce-admin-service` has re-synced the users' menu copies
+  ([cce-admin-service deployment-guide.md, Moving menus from client roles to attributes](../../cce-admin-service/docs/deployment-guide.md#moving-menus-from-client-roles-to-attributes)).
 - **The console's origin is in the gateway's `ALLOWED_ORIGINS`.** Otherwise the gateway refuses browser `POST`s (create,
   save, upload, retire) with an empty `403`
   ([cce-admin-service deployment-guide.md § Protocol management](../../cce-admin-service/docs/deployment-guide.md#protocol-management)).
