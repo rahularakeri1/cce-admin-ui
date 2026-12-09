@@ -18,7 +18,7 @@ source of truth for the API; if this document disagrees with it, this document i
 - [7. Errors](#7-errors)
 - [8. State and caching](#8-state-and-caching)
 - [9. Protocols](#9-protocols)
-- [10. Differences from the PRD](#10-differences-from-the-prd)
+- [10. Design decisions](#10-design-decisions)
 
 ## 1. How it fits
 
@@ -250,11 +250,11 @@ Several different things can answer these calls, so `api/protocolClient.ts` deci
 sent (`lib/planDefinition.ts`). The screens are described in
 [pages-and-wireframes.md](pages-and-wireframes.md#4-protocols).
 
-## 10. Differences from the PRD
+## 10. Design decisions
 
-| PRD | Built | Why |
-|---|---|---|
-| A tree of menus (navigation and detail entries) per role | A flat list of menu keys per role | Each console draws its own screens; a flat list is all a role needs to say which ones it may open |
-| A read-only Menus screen | No Menus screen; each role's menus are shown on the Roles list and edited on the role's Menus tab | The list of menus is fixed in code, so a screen that only showed it added nothing |
-| `GET /me` for the header, `GET /me/menus` for the sidebar, `GET /menus` for the list of menus | No such calls: the header and sidebar read the login token, and the list of menus is in code (`lib/menuCatalog.ts`) | The token already holds the user and their menus, and the list of menus is fixed in code on both sides, so the calls added nothing |
-| A sidebar fixed to Users, Roles and Menus | A sidebar from the login token, with Users, Roles and Protocols | A role sees only the tabs it holds; Protocols was added for protocol management |
+| Decision | Why |
+|---|---|
+| A flat list of menu keys per role | Each console draws its own screens; a flat list is all a role needs to say which ones it may open |
+| No Menus screen; each role's menus are shown on the Roles list and edited on the role's Menus tab | The list of menus is fixed in code, so a screen that only showed it added nothing |
+| No `GET /me` or `GET /menus`: the header and sidebar read the login token, and the list of menus is in code (`lib/menuCatalog.ts`) | The token already holds the user and their menus, and the list of menus is fixed in code on both sides, so the calls added nothing |
+| A sidebar from the login token, with Users, Roles and Protocols | A role sees only the tabs it holds; Protocols was added for protocol management |
