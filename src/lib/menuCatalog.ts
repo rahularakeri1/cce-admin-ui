@@ -1,13 +1,13 @@
 /**
  * Every menu a role can be given, fixed in code (docs/architecture-overview.md §4). The keys and labels must match
- * cce-admin-service's MenuCatalog: adding or renaming a menu changes both in the same release. In Keycloak each menu is
- * the client role `menu-<menuKey>` on its console's client.
+ * cce-admin-service's MenuCatalog: adding or renaming a menu changes both in the same release. In Keycloak a role's
+ * menus are its attribute `cce_menus`, a list of these keys.
  */
 
 export type ConsoleName = "INSIGHTS" | "ADMIN";
 
 export interface Menu {
-  /** Permanent key; in Keycloak the menu is the client role `menu-<menuKey>`. */
+  /** Permanent key, stored in a role's `cce_menus` attribute and in the users' menu claims. */
   menuKey: string;
   /** INSIGHTS = cce-insights-ui's sidebar; ADMIN = this console's own tabs. */
   console: ConsoleName;

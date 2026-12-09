@@ -2,7 +2,7 @@ import type { ComponentType, SVGProps } from "react";
 import { DocumentTextIcon, ShieldCheckIcon, UsersIcon } from "@heroicons/react/24/outline";
 
 export interface AdminTab {
-  /** The menu key; the person's token carries it as the role `menu-<key>` on the menu-roles client. */
+  /** The menu key; the user's token carries it in the claim `cce_admin_menus`. */
   key: string;
   label: string;
   path: string;
