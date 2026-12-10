@@ -90,8 +90,8 @@ Insights UI does. The console does not call the admin service to learn who is si
 
 **Who decides what.** Keycloak decides *which* tabs a user may see; this console's code decides how they look. A
 console role holds its menus in the role attribute `cce_menus`. `cce-admin-service` copies the menus of all a user's
-roles onto the user, and the realm's `cce-profile` scope puts the admin tabs into the access token as the claim
-`cce_admin_menus`:
+roles onto the user, and a mapper on the `cce-admin-ui` client (its dedicated scope) puts the admin tabs into the access
+token as the claim `cce_admin_menus`:
 
 ```json
 "cce_admin_menus": ["admin-users", "admin-roles", "admin-protocols"]
@@ -115,9 +115,9 @@ for them. The keys and labels must match cce-admin-service's `MenuCatalog`
 in the same release. A key missing here gets no tick box; a key the service does not know cannot be saved.
 
 **Reading the token** (`auth/keycloak.ts`). The menu keys are the values of `tokenParsed.cce_admin_menus` (a list; a
-single string is read as a list of one). The token also carries `cce_insights_menus`, which this console ignores. The claim
-does not depend on the sign-in client, so a test copy of the client reads the same menus as long as it has the
-`cce-profile` scope.
+single string is read as a list of one). The token carries only this console's menus; the Insights menus are not in it.
+The claim comes from a mapper on the sign-in client, so a test copy of the client needs the same mapper (the service's
+`scripts/setup-realm-attributes.py` adds it with `ADMIN_MENU_CLIENT` set to the copy).
 
 `App.tsx` calls `useAdminMenus()`, which keeps only the tabs whose key the token holds, and:
 

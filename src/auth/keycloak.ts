@@ -10,7 +10,7 @@ const keycloak = new Keycloak({
 
 /**
  * The access-token claim with this console's menu keys. cce-admin-service copies the menus of all the user's roles onto
- * the user, and the realm's `cce-profile` scope puts them into the token. See docs/architecture-overview.md §4.
+ * the user, and a mapper on the cce-admin-ui client puts them into the token. See docs/architecture-overview.md §4.
  */
 export const ADMIN_MENUS_CLAIM = "cce_admin_menus";
 
