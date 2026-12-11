@@ -135,10 +135,10 @@ state and error message, so a failure in one never hides the others.
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Menus column.** Each role's menus as chips: labels from the console's list of menus (`lib/menuCatalog.ts`), one
-  `GET /roles/:id/menus` per row. Insights
-  menus and admin tabs differ by colour and tooltip. A role with none says "No menus"; a row whose menus could not be
-  loaded shows a dash.
+- **Menus column.** Each role's menus as chips: labels from the console's list of menus (`lib/menuCatalog.ts`), from
+  the `menuKeys` of each role in the one `GET /roles` call (no call per row). Insights
+  menus and admin tabs differ by colour and tooltip. A role with none says "No menus"; a role the service sent without
+  `menuKeys` shows a dash. Saving a role's menus refreshes the list.
 - **Edit** opens the role's screen. **Delete** asks "Delete NAME?" with **Confirm delete** in the row, and the row goes
   only after the list is fetched again. `409 ROLE_IN_USE` shows in the row: users still hold the role.
 - **System roles** (`SUPER_ADMIN`) show a lock icon and only **View**: no Delete button at all, rather than one that

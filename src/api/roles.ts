@@ -8,6 +8,8 @@ export interface Role {
   isSystem: boolean;
   createdAt: string;
   updatedAt: string;
+  /** The menus the role holds, in catalog order. Only GET /roles and GET /roles/:id return it; create and update leave it out. */
+  menuKeys?: string[];
 }
 
 export interface CreateRoleInput {

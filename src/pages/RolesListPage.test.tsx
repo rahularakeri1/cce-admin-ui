@@ -76,15 +76,32 @@ describe("RolesListPage", () => {
     addCustomRole();
     mockDb.roleMenus["r-2"] = [];
     renderPage();
-    expect(await screen.findByText("No menus")).toBeInTheDocument();
+    const row = (await screen.findByText("FACILITY_ADMIN")).closest("tr")!;
+    expect(within(row).getByText("No menus")).toBeInTheDocument();
   });
 
-  it("shows a dash for a role whose menus could not be loaded, and still lists the role", async () => {
+  it("makes one call for the whole list: no menus request per role", async () => {
+    addCustomRole();
+    mockDb.roleMenus["r-2"] = ["dashboard"];
+    let perRoleMenusCalls = 0;
+    let listCalls = 0;
+    server.use(
+      http.get("*/admin/v1/roles/:id/menus", () => ((perRoleMenusCalls += 1), HttpResponse.json({ data: { menuKeys: [] } }))),
+      http.get("*/admin/v1/roles", () => {
+        listCalls += 1;
+        return HttpResponse.json({ data: mockDb.roles.map((r) => ({ ...r, menuKeys: mockDb.roleMenus[r.id] ?? [] })) });
+      }),
+    );
+    renderPage();
+    await screen.findByRole("list", { name: "Menus of FACILITY_ADMIN" });
+    expect(listCalls).toBe(1);
+    expect(perRoleMenusCalls).toBe(0);
+  });
+
+  it("shows a dash for a role the service sent without menuKeys, and still lists the role", async () => {
     addCustomRole();
     server.use(
-      http.get("*/admin/v1/roles/r-2/menus", () =>
-        HttpResponse.json({ error: { code: "INTERNAL", message: "down" } }, { status: 500 }),
-      ),
+      http.get("*/admin/v1/roles", () => HttpResponse.json({ data: mockDb.roles })), // no menuKeys on any role
     );
     renderPage();
     const row = (await screen.findAllByRole("row")).find((r) => within(r).queryByRole("link", { name: /^Edit/ }))!;

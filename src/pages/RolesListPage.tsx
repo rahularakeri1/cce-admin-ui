@@ -7,7 +7,6 @@ import { ApiError } from "../api/client";
 import { MENUS_BY_KEY, type Menu } from "../lib/menuCatalog";
 import type { Role } from "../api/roles";
 import { InlineForbidden } from "../components/InlineForbidden";
-import { useRoleMenuKeys } from "../hooks/useRoleMenus";
 import { useCreateRole, useDeleteRole, useRoles } from "../hooks/useRoles";
 import { createRoleSchema, type CreateRoleForm } from "../schemas/role";
 
@@ -128,15 +127,14 @@ function CreateRoleFormPanel({ onDone }: { onDone: () => void }) {
 }
 
 /**
- * The pages this role shows, one chip each (GET /roles/:id/menus; labels from the fixed catalog). It is the same query as
- * the role's Menus tab, so opening a role afterwards is instant. Insights pages and admin console tabs are told apart by
- * colour and a tooltip. The pages themselves are static (fixed in code), so there is no separate Menus screen: the menus
- * are read here and changed on the role's Menus tab.
+ * The pages this role shows, one chip each (`menuKeys` on the role from GET /roles, so the whole list costs one call; labels
+ * from the fixed catalog). Insights pages and admin console tabs are told apart by colour and a tooltip. The pages themselves
+ * are static (fixed in code), so there is no separate Menus screen: the menus are read here and changed on the role's Menus
+ * tab.
  */
 function RoleMenus({ role, catalog }: { role: Role; catalog: ReadonlyMap<string, Menu> }) {
-  const { data: keys, isLoading, error } = useRoleMenuKeys(role.id);
-  if (isLoading) return <span className="text-xs text-gray-400">Loading…</span>;
-  if (error || !keys) {
+  const keys = role.menuKeys;
+  if (!keys) {
     return (
       <span className="text-xs text-gray-400" title="Could not load this role's menus">
         —

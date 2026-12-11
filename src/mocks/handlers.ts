@@ -381,7 +381,10 @@ export const handlers = [
     return HttpResponse.json({ data: { sent: true } });
   }),
 
-  http.get(`${BASE}/roles`, () => HttpResponse.json({ data: mockDb.roles })),
+  // Like the service: the list and one role carry menuKeys (create and update responses do not).
+  http.get(`${BASE}/roles`, () =>
+    HttpResponse.json({ data: mockDb.roles.map((r) => ({ ...r, menuKeys: mockDb.roleMenus[r.id] ?? [] })) }),
+  ),
 
   http.post(`${BASE}/roles`, async ({ request }) => {
     const body = (await request.json()) as { name: string; displayName: string; description?: string };
@@ -415,7 +418,7 @@ export const handlers = [
     if (!role) {
       return HttpResponse.json({ error: { code: "ROLE_NOT_FOUND", message: "No such role" } }, { status: 404 });
     }
-    return HttpResponse.json({ data: role });
+    return HttpResponse.json({ data: { ...role, menuKeys: mockDb.roleMenus[role.id] ?? [] } });
   }),
 
   http.delete(`${BASE}/roles/:id`, ({ params }) => {
