@@ -7,6 +7,7 @@ endpoints behind each screen are in
 ## Contents
 
 - [1. Sidebar and landing](#1-sidebar-and-landing)
+  - [1.1 Home (`/`)](#11-home-)
 - [2. Users](#2-users)
   - [2.1 Users list (`/users`)](#21-users-list-users)
   - [2.2 New user (`/users/new`)](#22-new-user-usersnew)
@@ -24,11 +25,119 @@ endpoints behind each screen are in
   `admin-protocols`). A `SUPER_ADMIN` sees all three; any other role sees only the tabs it holds.
   The sidebar never asks the admin service, so it works even when that service is down. See
   [architecture-overview.md §4](architecture-overview.md#4-the-sidebar-comes-from-the-login-token).
-- **Landing.** After sign-in a user lands on their first allowed tab. A URL for a tab they don't have redirects there too.
-- **No tabs.** A user whose token holds no tab sees "No access to the admin console" with a Sign out button.
+- **Home.** **Home** is first in the sidebar, above the tabs, for every user with at least one tab. It is not a tab: it has
+  no menu key and nothing to give or take away in Keycloak (see [1.1](#11-home-)).
+- **Landing.** After sign-in a user lands on **Home** (`/`). A URL for a tab they don't have, and an old `/menus`
+  bookmark, redirect there too.
+- **No tabs.** A user whose token holds no tab sees "No access to the admin console" with a Sign out button, and no Home.
 - **When a change shows.** A tab added to or removed from a user's role shows at their next token renewal: straight away
   when they come back to the browser tab, or when they sign in again. No reload is needed.
 - Hiding a tab is convenience, not security: the server still refuses calls the user may not make.
+
+### 1.1 Home (`/`)
+
+The page every user with at least one admin tab lands on after sign-in. It answers three questions: what state the console is in, what needs attention,
+and what changed recently. It only reads; every action happens on the page a link leads to.
+
+```
+Home                                                          updated 10:15 [Refresh]
+The state of the console, what needs attention, and what changed recently
+
+OVERVIEW
+┌──────────────────────────┬──────────────────────────┬──────────────────────────┐
+│ [users]                  │ [shield]                 │ [document]               │
+│ Users (i)                │ Roles (i)                │ Protocols (i)            │
+│ 42                       │ 6                        │ 7                        │
+│ 38 active · 4 inactive   │ console roles            │ 5 active · 2 retired     │
+│ ┌──────────────────────┐ │ ┌──────────────────────┐ │ ┌──────────────────────┐ │
+│ │ ⚠ Needs attention    │ │ │ ⓘ No members         │ │ │ ⚠ 2 active versions  │ │
+│ │   2 invite expired   │ │ │   L2_SUPPORT         │ │ │   of one protocol    │ │
+│ │   1 email not        │ │ │   Nobody holds these │ │ │   …/PlanDefinition/  │ │
+│ │     verified         │ │ │   roles yet.         │ │ │   anc 1.0.0, 1.1.0   │ │
+│ └──────────────────────┘ │ └──────────────────────┘ │ └──────────────────────┘ │
+└──────────────────────────┴──────────────────────────┴──────────────────────────┘
+
+ACTIVITY
+┌─ Recent changes ─────────────────────────────────────────────────────────────┐
+│ ⚠ 1 failed change in the last 30 days                                 [Show] │
+│ ACTION                APPLIES TO     CHANGED BY   DATE & TIME                │
+│ Changed user's roles  mira.live      testadmin    04 Dec 2026, 09:58         │
+│                                                   17 minutes ago             │
+│ Created role          DATA_OPS       testadmin    03 Dec 2026, 10:00         │
+│                                                   yesterday                  │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Look.** Home follows the Insights console's Dashboard so the two read as one product: a page header with a one-line
+description, small uppercase section labels (*Overview*, *Activity*), and one rounded card of tiles split by
+hairlines. Each tile has a tinted icon chip, a title with an ⓘ right beside it (not in the card's corner) whose tooltip says
+how the figure is worked out, a big number (itself the link to the page that lists it) and one context line; warnings sit under the context in an amber box. A tile that is still
+loading shows a dash, and a protocol manager's Overview has just the Protocols tile. Recent changes is a card with a header
+bar.
+
+- **Who sees what.** Home is not a tab from the token: it is shown to every user who has at least one admin tab (a user
+  with none still gets "No access to the admin console"). Its cards follow the user's tabs:
+
+  | Card | Shown when the token holds | Data |
+  |---|---|---|
+  | Users, Roles, Recent changes | `admin-users` (only `SUPER_ADMIN` can hold it) | `GET /admin/v1/dashboard`, one call |
+  | Protocols | `admin-protocols` | `cce-protocol-service` through the gateway, as on the Protocols tab |
+
+  So a `SUPER_ADMIN` sees every card, and a protocol manager sees only the Protocols card. The endpoint and every field:
+  [cce-admin-service api-reference.md § Home dashboard](../../cce-admin-service/docs/api-reference.md#home-dashboard).
+- **Notices look the same everywhere.** Every note under a tile is one component: an icon and a bold title, then one line per
+  item (each a link), then a small hint saying what it means or what to do. An **amber ⚠** note is something to act on
+  (Needs attention, N active versions of one protocol, and the failed-changes bar in Activity share its
+  colours); a **grey ⓘ** note is only good to know (No members). Warnings come before notes, so the first box starts at the same
+  height in every tile, and the last box in a tile grows to the tile's bottom so the boxes end level. A long URL wraps after a "/",
+  never inside a word. Small grey remarks that aren't notices (the 1000 cap, "counts cover the newest 200") sit right under the
+  count line.
+- **Users.** Total (the big number), active and inactive (the context line), and one line per `attention` state that is not zero (same labels as the Users list:
+  Invitation pending, Invite expired, Password reset pending, Email not verified). Each number links to the Users list
+  already filtered: `/users?status=INACTIVE`, `/users?attention=INVITE_EXPIRED`, … When `people.capped` is true the total
+  reads "1000+" with a note that the counts cover the first 1000 users Keycloak returned.
+- **Roles.** The number of console roles, and the roles nobody holds (informational, each links to `/roles/:id`).
+- **Protocols.** Reads the list once (`page=0&size=200`, newest first). The big number is the total the protocol service reports; under it, **N active · N retired** (the status names the Protocols tab uses), counted over what was read. A protocol **URL with
+  more than one ACTIVE version** is a warning (patients are enrolled on both); each version links to its detail page, where
+  it can be retired. With more than 200 protocols the counts say they cover the newest 200 of the total. If the protocol
+  service can't be reached, only this card says "Protocol service unavailable" with a Retry; a gateway `403` says the role
+  may not read protocols. The messages are the same as on the Protocols tab (`lib/protocolErrors.ts`).
+- **No system checks.** Home does not show the database, email-server or brute-force checks. `GET /dashboard` returns only
+  `checks.database`, which Home uses to word "the database can't be read" in the Roles tile and Recent changes.
+- **Recent changes.** The last 10 audit rows, as a table with four plainly named columns, in this order:
+  **Action** (a readable sentence per action, e.g. `USER_ROLES_UPDATED` → "Changed user's roles", kept in
+  `lib/auditActions.ts`), **Applies to** (`entityLabel`, linking to `/users/:id` or `/roles/:id`; the short id when there is
+  no label; no link for anything else), **Changed by** (`actorUsername`, or
+  "System (script)" when empty) and **Date & time** (the full date and time, with how long ago under it).
+  There is no full audit screen yet, so there is no "View all" link.
+- **Failed changes.** When `failedLast30Days` is above zero, a warning "⚠ N failed changes in the last 30 days" with
+  **Show** expands a table from `activity.failed` (at most 20; "showing 20 of N" when there are more), with the same
+  column order as Recent changes:
+
+  ```
+  ⚠ 3 failed changes in the last 30 days  [Hide ▴]
+  WHAT FAILED                  USER     CHANGED BY   DATE & TIME         NEXT STEP
+  Role change failed           mira.live testadmin   04 Dec 2026, 09:58  Open user
+    timeout                                          yesterday
+  User creation failed         john.k   testadmin    03 Dec 2026, 14:10  Account removed — Create again
+    Keycloak could not assign                        2 days ago
+    the roles
+  ```
+
+  What failed is `failedOperationLabel` ("Role change failed"; a creation is "User creation failed"), with Keycloak's reason
+  under it in small text. **Next step:** when `personExists` is true the row links to `/users/:id` ("Open user"; the tooltip
+  says Keycloak may not match what was asked); when it is false (a failed creation, whose account was deleted again) it says
+  "Account removed" and links to **New user** (`/users/new`). A failed creation can't appear in a filtered Users list, because
+  the account no longer exists, so the list lives here.
+- **Partial data.** When the database could not be read, Recent changes says it
+  couldn't be loaded; the other cards still show.
+- **Errors.** `502 KEYCLOAK_ERROR` shows one banner across the admin cards: "Keycloak can't be reached — users and
+  roles can't be shown right now"; the Protocols card still loads on its own. A `403` shows inline in the card area (F-04).
+  Any other error: "Couldn't load the summary" with Retry.
+- **Freshness.** Loaded when Home opens; **Refresh** reloads both the summary and the protocols. No automatic refresh.
+  "updated HH:MM" is the summary's `generatedAt`. Uploading or retiring a protocol elsewhere in the console refreshes the
+  Protocols card the next time Home is shown (they share the protocols query).
+- **Loading.** Each card shows its own placeholder until its data arrives; one slow source never blanks the others.
 
 ## 2. Users
 
@@ -54,6 +163,11 @@ endpoints behind each screen are in
   status, attention. A system account carries a **System** badge.
 - **Filters** map to `GET /users` query parameters and are applied by the server. They take effect on **Apply**, not on
   every keystroke, and **Reset** clears them. Search matches name, username or email, ignoring letter case.
+- **Attention filter.** *Any*, *Invitation pending*, *Invite expired*, *Password reset pending* or *Email not verified*
+  (`attention=INVITE_PENDING`, `INVITE_EXPIRED`, `RESET_PENDING`, `EMAIL_UNVERIFIED`).
+- **Filters live in the address.** The page reads `status`, `roleId`, `facilityScope`, `attention` and `q` from the URL when it
+  opens, so Home's links (`/users?attention=INVITE_EXPIRED`) land on a filtered list. Apply and Reset write the filters back to
+  the URL, so the address always matches what is shown and Back works. Unknown values are ignored.
 - **Paging** is done by the server: 20 users a page, newest first, with **Previous** / **Next** and "Showing 21–25 of
   25". The current rows stay on screen while the next page loads.
 - **Attention.** The admin service works out from Keycloak whether a user needs a resend, and the column shows it:
