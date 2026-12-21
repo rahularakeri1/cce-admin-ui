@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { format } from "date-fns";
 import { ApiError } from "../api/client";
-import type { User } from "../api/users";
+import type { Attention, User } from "../api/users";
 import { InlineForbidden } from "../components/InlineForbidden";
 import { useResetUserPassword } from "../hooks/useUser";
 import { useRoles } from "../hooks/useRoles";
@@ -17,8 +17,33 @@ interface Filters {
   status: string;
   roleId: string;
   facilityScope: string;
+  attention: Attention | "";
 }
-const EMPTY: Filters = { q: "", status: "", roleId: "", facilityScope: "" };
+const EMPTY: Filters = { q: "", status: "", roleId: "", facilityScope: "", attention: "" };
+const FILTER_KEYS = Object.keys(EMPTY) as (keyof Filters)[];
+const ATTENTION_STATES = Object.keys(ATTENTION) as Attention[];
+
+/** The filters in the address (Home links here with e.g. ?attention=INVITE_EXPIRED); anything unknown is ignored. */
+function filtersFrom(params: URLSearchParams): Filters {
+  const attention = (params.get("attention") ?? "").toUpperCase();
+  const status = (params.get("status") ?? "").toUpperCase();
+  return {
+    q: params.get("q") ?? "",
+    status: status === "ACTIVE" || status === "INACTIVE" ? status : "",
+    roleId: params.get("roleId") ?? "",
+    facilityScope: params.get("facilityScope") ?? "",
+    attention: ATTENTION_STATES.includes(attention as Attention) ? (attention as Attention) : "",
+  };
+}
+
+function toParams(filters: Filters): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const key of FILTER_KEYS) {
+    const value = filters[key].trim();
+    if (value) out[key] = value;
+  }
+  return out;
+}
 
 const statusStyle: Record<User["status"], string> = {
   ACTIVE: "bg-green-50 text-green-800",
@@ -49,19 +74,30 @@ function ResendInvite({ user, action }: { user: User; action: string }) {
 
 export default function UsersListPage() {
   const roles = useRoles();
-  const [draft, setDraft] = useState<Filters>(EMPTY); // what's typed
-  const [applied, setApplied] = useState<Filters>(EMPTY); // what the list is using
+  // The applied filters live in the address, so a link (from Home) lands on a filtered list, the address always matches
+  // what is shown, and Back works. The form holds what's typed until Apply.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlKey = searchParams.toString();
+  const applied = filtersFrom(searchParams);
+  const [draft, setDraft] = useState<Filters>(applied); // what's typed
   const [page, setPage] = useState(0);
+  const [seenUrl, setSeenUrl] = useState(urlKey);
+  if (seenUrl !== urlKey) {
+    // The address changed (Apply, Reset, Back, a link): the form and the page follow it.
+    setSeenUrl(urlKey);
+    setDraft(applied);
+    setPage(0);
+  }
   const { data, isLoading, isFetching, error } = useUsers({ ...applied, page, pageSize: PAGE_SIZE });
 
   function apply(e: React.FormEvent) {
     e.preventDefault();
-    setApplied(draft);
+    setSearchParams(toParams(draft));
     setPage(0);
   }
   function reset() {
+    setSearchParams({});
     setDraft(EMPTY);
-    setApplied(EMPTY);
     setPage(0);
   }
 
@@ -122,6 +158,24 @@ export default function UsersListPage() {
             {roles.data?.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="f-attention" className="block text-xs font-medium text-gray-600">
+            Attention
+          </label>
+          <select
+            id="f-attention"
+            value={draft.attention}
+            onChange={(e) => setDraft({ ...draft, attention: e.target.value as Attention | "" })}
+            className="mt-1 rounded-md border border-gray-300 px-2 py-1 text-sm"
+          >
+            <option value="">Any</option>
+            {ATTENTION_STATES.map((a) => (
+              <option key={a} value={a}>
+                {ATTENTION[a].label}
               </option>
             ))}
           </select>

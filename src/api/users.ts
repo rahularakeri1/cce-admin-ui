@@ -24,6 +24,8 @@ export interface UserListParams {
   status?: string;
   roleId?: string;
   facilityScope?: string;
+  /** Only people in this "needs attention" state (improve/home-dashboard). */
+  attention?: Attention | "";
   page?: number;
   pageSize?: number;
 }

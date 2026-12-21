@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { http, HttpResponse } from "msw";
 import { server } from "../mocks/server";
 import { mockDb, type MockUser } from "../mocks/handlers";
@@ -18,6 +18,34 @@ function renderPage() {
     </QueryClientProvider>,
   );
 }
+
+function Address() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  return (
+    <>
+      <div data-testid="address">{location.pathname + location.search}</div>
+      <button type="button" onClick={() => navigate(-1)}>
+        Back
+      </button>
+    </>
+  );
+}
+
+/** The page at an address, with the address shown (and a Back button), as Home's links open it. */
+function renderAt(address: string) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[address]}>
+        <UsersListPage />
+        <Address />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+const address = () => screen.getByTestId("address").textContent;
 
 let n = 0;
 function addUser(over: Partial<MockUser> = {}): MockUser {
@@ -183,5 +211,69 @@ describe("UsersListPage", () => {
     const system = (await screen.findByText("Boot Strap")).closest("tr")!;
     expect(within(system).getByText("System")).toBeInTheDocument();
     expect(within(screen.getByText("Plain User").closest("tr")!).queryByText("System")).not.toBeInTheDocument();
+  });
+
+  describe("attention filter and filters in the address (improve/home-dashboard)", () => {
+    it("opens already filtered from the address, as Home links to it", async () => {
+      addUser({ firstName: "Exp", lastName: "Ired", attention: "INVITE_EXPIRED" });
+      addUser({ firstName: "Pend", lastName: "Ing", attention: "INVITE_PENDING" });
+      addUser({ firstName: "All", lastName: "Good" });
+      renderAt("/users?attention=INVITE_EXPIRED");
+
+      expect(await screen.findByText("Exp Ired")).toBeInTheDocument();
+      expect(screen.queryByText("Pend Ing")).not.toBeInTheDocument();
+      expect(screen.queryByText("All Good")).not.toBeInTheDocument();
+      expect(screen.getByLabelText("Attention")).toHaveValue("INVITE_EXPIRED");
+    });
+
+    it("reads every filter from the address, and ignores values it doesn't know", async () => {
+      addUser({ firstName: "Old", lastName: "Timer", status: "INACTIVE", facilityScope: "Kigali" });
+      addUser({ firstName: "New", lastName: "Comer", facilityScope: "Kigali" });
+      renderAt("/users?status=inactive&facilityScope=Kigali&q=old&attention=BOGUS");
+
+      expect(await screen.findByText("Old Timer")).toBeInTheDocument();
+      expect(screen.queryByText("New Comer")).not.toBeInTheDocument();
+      expect(screen.getByLabelText("Status")).toHaveValue("INACTIVE");
+      expect(screen.getByLabelText("Facility")).toHaveValue("Kigali");
+      expect(screen.getByLabelText("Search")).toHaveValue("old");
+      expect(screen.getByLabelText("Attention")).toHaveValue("");
+    });
+
+    it("Apply writes the filters to the address, Reset clears it, and Back returns to the previous filters", async () => {
+      const user = userEvent.setup();
+      addUser({ firstName: "Res", lastName: "Et", attention: "RESET_PENDING" });
+      addUser({ firstName: "All", lastName: "Good" });
+      renderAt("/users");
+      await screen.findByText("All Good");
+
+      await user.selectOptions(screen.getByLabelText("Attention"), "Password reset pending");
+      await user.click(screen.getByRole("button", { name: "Apply" }));
+      await waitFor(() => expect(address()).toBe("/users?attention=RESET_PENDING"));
+      await waitFor(() => expect(screen.queryByText("All Good")).not.toBeInTheDocument());
+      expect(screen.getByText("Res Et")).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Reset" }));
+      await waitFor(() => expect(address()).toBe("/users"));
+      expect(await screen.findByText("All Good")).toBeInTheDocument();
+      expect(screen.getByLabelText("Attention")).toHaveValue("");
+
+      await user.click(screen.getByRole("button", { name: "Back" }));
+      await waitFor(() => expect(address()).toBe("/users?attention=RESET_PENDING"));
+      await waitFor(() => expect(screen.queryByText("All Good")).not.toBeInTheDocument());
+      expect(screen.getByLabelText("Attention")).toHaveValue("RESET_PENDING"); // the form follows the address
+    });
+
+    it("sends the attention filter to the server", async () => {
+      let seen: string | null = null;
+      server.use(
+        http.get("*/admin/v1/users", ({ request }) => {
+          seen = new URL(request.url).searchParams.get("attention");
+          return HttpResponse.json({ data: [], pagination: { page: 0, pageSize: 20, total: 0 } });
+        }),
+      );
+      renderAt("/users?attention=EMAIL_UNVERIFIED");
+      await screen.findByText("No users match these filters.");
+      expect(seen).toBe("EMAIL_UNVERIFIED");
+    });
   });
 });
