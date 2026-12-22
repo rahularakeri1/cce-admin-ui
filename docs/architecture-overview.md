@@ -90,9 +90,9 @@ Insights UI does. The console does not call the admin service to learn who is si
 ## 4. The sidebar comes from the login token
 
 **Who decides what.** Keycloak decides *which* tabs a user may see; this console's code decides how they look. A
-console role holds its menus in the role attribute `cce_menus`. `cce-admin-service` copies the menus of all a user's
-roles onto the user, and a mapper on the `cce-admin-ui` client (its dedicated scope) puts the admin tabs into the access
-token as the claim `cce_admin_menus`:
+console role has a Keycloak group of the same name, which holds the role's menus as attributes and its members. A mapper
+on the `cce-admin-ui` client (its dedicated scope) collects the admin tabs from all the user's groups and puts them into
+the access token as the claim `cce_admin_menus`:
 
 ```json
 "cce_admin_menus": ["admin-users", "admin-roles", "admin-protocols"]
