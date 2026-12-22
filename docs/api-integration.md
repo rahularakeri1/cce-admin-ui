@@ -51,7 +51,7 @@ One module per resource builds on it, each a small set of typed functions. No co
 |---|---|---|
 | `api/users.ts` | `listUsers`, `createUser`, `getUser`, `updateUser`, `setUserStatus`, `replaceUserRoles`, `resetUserPassword` | `/users…` |
 | `api/roles.ts` | `listRoles`, `getRole`, `createRole`, `deleteRole`, `getRoleAccess`, `replaceRoleAccess` | `/roles…` |
-| `api/protocols.ts` | list, get, upload, retire | `cce-protocol-service` through the gateway, via `api/protocolClient.ts` |
+| `api/protocols.ts` | list, get, upload, retire, `rebuildProtocolIndex` | `cce-protocol-service` through the gateway, via `api/protocolClient.ts` |
 | `api/dashboard.ts` | `getDashboard` | `/dashboard` |
 
 `api/dashboard.ts` is typed after [api-reference.md § Home dashboard](../../cce-admin-service/docs/api-reference.md#home-dashboard).

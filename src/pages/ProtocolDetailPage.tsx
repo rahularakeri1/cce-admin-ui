@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { format } from "date-fns";
-import { useProtocol, useRetireProtocol } from "../hooks/useProtocols";
+import { useCan } from "../hooks/useCan";
+import { useProtocol, useReindexProtocol, useRetireProtocol } from "../hooks/useProtocols";
 import { classifyProtocolError } from "../lib/protocolErrors";
 import { StatusBadge } from "./ProtocolsListPage";
 
@@ -9,7 +10,11 @@ export default function ProtocolDetailPage() {
   const { id = "" } = useParams();
   const { data: protocol, isLoading, error, refetch, isFetching } = useProtocol(id);
   const retire = useRetireProtocol(id);
+  const reindex = useReindexProtocol(id);
+  const canRetire = useCan("admin-protocols:retire");
+  const canReindex = useCan("admin-protocols:reindex");
   const [confirming, setConfirming] = useState(false);
+  const [confirmingReindex, setConfirmingReindex] = useState(false);
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
 
   const back = (
@@ -45,6 +50,11 @@ export default function ProtocolDetailPage() {
 
   const formatted = JSON.stringify(protocol.definition, null, 2);
   const retireFailure = retire.error ? classifyProtocolError(retire.error, "retire") : null;
+  const reindexFailure = reindex.error ? classifyProtocolError(reindex.error, "reindex") : null;
+  const reindexAnswer =
+    reindex.isSuccess && reindex.data && typeof reindex.data === "object" && "message" in reindex.data
+      ? String((reindex.data as { message: unknown }).message)
+      : null;
 
   async function onCopy() {
     try {
@@ -73,11 +83,12 @@ export default function ProtocolDetailPage() {
         <dd className="break-all font-mono text-xs text-gray-700">{protocol.canonical}</dd>
       </dl>
 
-      {protocol.status === "ACTIVE" && !confirming && (
+      {canRetire && protocol.status === "ACTIVE" && !confirming && (
         <button
           type="button"
           onClick={() => {
             retire.reset();
+            setConfirmingReindex(false);
             setConfirming(true);
           }}
           className="mt-4 rounded-md border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50"
@@ -86,7 +97,7 @@ export default function ProtocolDetailPage() {
         </button>
       )}
 
-      {protocol.status === "ACTIVE" && confirming && (
+      {canRetire && protocol.status === "ACTIVE" && confirming && (
         <div role="group" aria-label="Confirm retire" className="mt-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
           <p className="font-medium">
             Retire {protocol.url} {protocol.version}?
@@ -116,6 +127,60 @@ export default function ProtocolDetailPage() {
         </div>
       )}
 
+      {canReindex && !confirmingReindex && (
+        <button
+          type="button"
+          onClick={() => {
+            reindex.reset();
+            setConfirming(false);
+            setConfirmingReindex(true);
+          }}
+          className="mt-4 ml-2 rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+        >
+          Reindex
+        </button>
+      )}
+
+      {canReindex && confirmingReindex && (
+        <div role="group" aria-label="Confirm reindex" className="mt-4 rounded-md border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-900">
+          <p className="font-medium">
+            Reindex {protocol.url} {protocol.version}?
+          </p>
+          <p className="mt-1 text-gray-700">
+            This rebuilds the lookup the protocol service uses to match events to this protocol. It is a repair action,
+            used rarely.
+          </p>
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              onClick={() => reindex.mutate(undefined, { onSuccess: () => setConfirmingReindex(false) })}
+              disabled={reindex.isPending}
+              className="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+            >
+              {reindex.isPending ? "Reindexing…" : "Reindex protocol"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmingReindex(false)}
+              disabled={reindex.isPending}
+              className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {reindex.isSuccess && (
+        <p role="status" className="mt-3 text-sm text-green-800">
+          {reindexAnswer ?? "Index rebuilt."}
+        </p>
+      )}
+      {reindexFailure && (
+        <p role="alert" className="mt-3 text-sm text-red-700">
+          {reindexFailure.message}
+        </p>
+      )}
       {retireFailure && (
         <p role="alert" className="mt-3 text-sm text-red-700">
           {retireFailure.message}

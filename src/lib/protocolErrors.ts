@@ -11,7 +11,7 @@ export type ProtocolFailureKind =
   | "rejected" // the protocol service refused the content: its own reason is shown
   | "unknown";
 
-export type ProtocolAction = "load" | "upload" | "retire";
+export type ProtocolAction = "load" | "upload" | "retire" | "reindex";
 
 export interface ProtocolFailure {
   kind: ProtocolFailureKind;
@@ -22,6 +22,7 @@ const NOTHING_CHANGED: Record<ProtocolAction, string> = {
   load: "",
   upload: " Nothing was uploaded.",
   retire: " Nothing was changed.",
+  reindex: " Nothing was changed.",
 };
 
 /**

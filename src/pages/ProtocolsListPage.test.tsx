@@ -3,6 +3,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { GATEWAY_403, GATEWAY_DOWN_500, mockDb } from "../mocks/handlers";
 import { renderProtocols } from "../test-utils/protocols";
+import { setTokenMenuKeys } from "../test-utils/token";
 
 describe("ProtocolsListPage", () => {
   it("lists url, version, status and loaded-at, newest first, each url linking to its detail", async () => {
@@ -24,6 +25,19 @@ describe("ProtocolsListPage", () => {
   it("offers Upload protocol", async () => {
     renderProtocols("/protocols");
     expect(await screen.findByRole("link", { name: "+ Upload protocol" })).toHaveAttribute("href", "/protocols/new");
+  });
+
+  it("hides Upload from a role that holds Protocols but not the upload action", async () => {
+    setTokenMenuKeys(["admin-protocols", "admin-protocols:view", "admin-protocols:retire"]);
+    renderProtocols("/protocols");
+    await screen.findAllByRole("row");
+    expect(screen.queryByRole("link", { name: "+ Upload protocol" })).not.toBeInTheDocument();
+  });
+
+  it("shows Upload to a role that holds the action", async () => {
+    setTokenMenuKeys(["admin-protocols", "admin-protocols:view", "admin-protocols:upload"]);
+    renderProtocols("/protocols");
+    expect(await screen.findByRole("link", { name: "+ Upload protocol" })).toBeInTheDocument();
   });
 
   it("pages on the server: 25 protocols are two pages of 20 and 5", async () => {

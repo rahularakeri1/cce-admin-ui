@@ -121,6 +121,12 @@ describe("App shell — sidebar from the login token", () => {
     expect(linkNames()).not.toContain("Menus");
   });
 
+  it("the old Permissions tab address lands on the role's Access tab", async () => {
+    renderApp("/roles/r-1/permissions");
+    await waitFor(() => expect(location()).toBe("/roles/r-1"));
+    expect(await screen.findByRole("link", { name: "Access" })).toBeInTheDocument();
+  });
+
   it("shows each tab's icon beside its label, as decoration", async () => {
     renderApp("/users");
     const users = await within(sidebar()).findByRole("link", { name: "Users" });

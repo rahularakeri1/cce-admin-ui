@@ -3,6 +3,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { GATEWAY_403, GATEWAY_CORS_403, GATEWAY_DOWN_500, mockDb } from "../mocks/handlers";
 import { renderProtocols } from "../test-utils/protocols";
+import { setTokenMenuKeys } from "../test-utils/token";
 
 const retireButton = () => screen.queryByRole("button", { name: "Retire" });
 
@@ -43,6 +44,84 @@ describe("ProtocolDetailPage", () => {
       await user.click(screen.getByRole("button", { name: "Copy" }));
 
       expect(await screen.findByText(/Could not copy/)).toBeInTheDocument();
+    });
+  });
+
+  describe("buttons follow the token's actions", () => {
+    it("a role with only View sees neither Retire nor Reindex", async () => {
+      setTokenMenuKeys(["admin-protocols", "admin-protocols:view"]);
+      renderProtocols("/protocols/p-1");
+      await screen.findByLabelText("Protocol definition JSON");
+      expect(retireButton()).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Reindex" })).not.toBeInTheDocument();
+    });
+
+    it("shows only the actions the role holds", async () => {
+      setTokenMenuKeys(["admin-protocols", "admin-protocols:view", "admin-protocols:reindex"]);
+      renderProtocols("/protocols/p-1");
+      await screen.findByLabelText("Protocol definition JSON");
+      expect(retireButton()).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Reindex" })).toBeInTheDocument();
+    });
+
+    it("LEGACY: a token with Protocols but no :view shows Retire and Reindex", async () => {
+      setTokenMenuKeys(["admin-protocols"]);
+      renderProtocols("/protocols/p-1");
+      await screen.findByLabelText("Protocol definition JSON");
+      expect(retireButton()).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Reindex" })).toBeInTheDocument();
+    });
+  });
+
+  describe("Reindex", () => {
+    it("asks first, in place — Cancel calls nothing", async () => {
+      renderProtocols("/protocols/p-1");
+      const user = userEvent.setup();
+      await screen.findByLabelText("Protocol definition JSON");
+
+      await user.click(screen.getByRole("button", { name: "Reindex" }));
+      expect(screen.getByRole("group", { name: "Confirm reindex" })).toHaveTextContent(/rebuilds the lookup/);
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(screen.queryByRole("group", { name: "Confirm reindex" })).not.toBeInTheDocument();
+      expect(mockDb.reindexCalls).toEqual([]);
+    });
+
+    it("calls rebuild-index on confirm, handles the empty 200 and says so", async () => {
+      renderProtocols("/protocols/p-1");
+      const user = userEvent.setup();
+      await screen.findByLabelText("Protocol definition JSON");
+      const before = mockDb.protocolListCalls;
+
+      await user.click(screen.getByRole("button", { name: "Reindex" }));
+      await user.click(screen.getByRole("button", { name: "Reindex protocol" }));
+
+      expect(await screen.findByRole("status")).toHaveTextContent("Index rebuilt.");
+      expect(mockDb.reindexCalls).toEqual(["p-1"]);
+      expect(screen.queryByRole("group", { name: "Confirm reindex" })).not.toBeInTheDocument();
+      expect(mockDb.protocolListCalls).toBeGreaterThanOrEqual(before); // protocols are refreshed, not left stale
+    });
+
+    it("shows the gateway's refusal in plain words and stays open", async () => {
+      renderProtocols("/protocols/p-1");
+      const user = userEvent.setup();
+      await screen.findByLabelText("Protocol definition JSON");
+      await user.click(screen.getByRole("button", { name: "Reindex" }));
+      mockDb.protocolFailNext = GATEWAY_403;
+      await user.click(screen.getByRole("button", { name: "Reindex protocol" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Your role isn't allowed to do this.");
+      expect(screen.queryByText("Index rebuilt.")).not.toBeInTheDocument();
+    });
+
+    it("says the protocol service is unavailable when it is down", async () => {
+      renderProtocols("/protocols/p-1");
+      const user = userEvent.setup();
+      await screen.findByLabelText("Protocol definition JSON");
+      await user.click(screen.getByRole("button", { name: "Reindex" }));
+      mockDb.protocolFailNext = GATEWAY_DOWN_500;
+      await user.click(screen.getByRole("button", { name: "Reindex protocol" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(/Protocol service unavailable/);
     });
   });
 

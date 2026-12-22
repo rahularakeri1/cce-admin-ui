@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getProtocol, listProtocols, retireProtocol, uploadProtocol } from "../api/protocols";
+import { getProtocol, listProtocols, rebuildProtocolIndex, retireProtocol, uploadProtocol } from "../api/protocols";
 
 export const protocolsKey = ["protocols"] as const;
 export const PROTOCOL_PAGE_SIZE = 20;
@@ -37,5 +37,13 @@ export function useRetireProtocol(id: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: protocolsKey }),
     // 409 "already retired" means someone else got there first: refetch so the page shows the truth.
     onError: () => queryClient.invalidateQueries({ queryKey: protocolsKey }),
+  });
+}
+
+export function useReindexProtocol(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => rebuildProtocolIndex(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: protocolsKey }),
   });
 }

@@ -1,5 +1,6 @@
 import { http, HttpResponse } from "msw";
 import { MENU_CATALOG, type Menu } from "../lib/menuCatalog";
+import { ALL_SCREEN_KEYS, SCREEN_CATALOG } from "../lib/screenCatalog";
 
 const BASE = "*/admin/v1";
 
@@ -10,13 +11,19 @@ export const failureFlags = {
   createUserKeycloakShouldFail: false, // Keycloak down -> 502, nothing saved
 };
 
-interface MockPermission {
-  id?: number;
-  httpMethod: string;
-  uriPattern: string;
-  description: string | null;
-  category: string | null;
+export interface MockAccess {
+  screenKeys: string[];
+  otherRules: { httpMethod: string; uriPattern: string; description: string | null; category: string | null }[];
+  incomplete: string[];
+  outOfStep: boolean;
 }
+
+export interface MockAccessPut {
+  screenKeys: string[];
+  removeRules?: { httpMethod: string; uriPattern: string }[];
+}
+
+const emptyAccess = (): MockAccess => ({ screenKeys: [], otherRules: [], incomplete: [], outOfStep: false });
 
 /** Mirrors the server: an empty or missing optional text field is stored as null. */
 function blankToNull(value: string | undefined): string | null {
@@ -192,12 +199,13 @@ export const mockDb = {
   userFetches: 0,
   lastUserPost: null as Record<string, unknown> | null,
   nextUserId: 1,
-  permissions: {} as Record<string, MockPermission[]>,
+  // role id -> what GET /roles/:id/access answers (a role with no entry holds nothing)
+  access: {} as Record<string, MockAccess>,
   // Names gateway already owns in api_permissions — the server refuses to create roles with them.
   reservedRoleNames: new Set(["COMPLIANCE_READ", "INSIGHTS_READ"]),
-  lastPermissionsPut: null as { roleId: string; body: { permissions: MockPermission[] } } | null,
   rolesInUse: new Set<string>(),
-  lastMenusPut: null as { roleId: string; body: { menuKeys: string[] } } | null,
+  lastAccessPut: null as { roleId: string; body: MockAccessPut } | null,
+  reindexCalls: [] as string[],
   nextRoleId: 2,
   protocols: seedProtocols(),
   nextProtocolId: 3,
@@ -224,10 +232,10 @@ export function resetMockDb() {
   mockDb.userFetches = 0;
   mockDb.lastUserPost = null;
   mockDb.nextUserId = 1;
-  mockDb.permissions = {};
-  mockDb.lastPermissionsPut = null;
+  mockDb.access = {};
   mockDb.rolesInUse = new Set();
-  mockDb.lastMenusPut = null;
+  mockDb.lastAccessPut = null;
+  mockDb.reindexCalls = [];
   mockDb.nextRoleId = 2;
   mockDb.protocols = seedProtocols();
   mockDb.nextProtocolId = 3;
@@ -248,10 +256,6 @@ function takeFailure() {
   mockDb.failNext = null;
   return fail ? HttpResponse.json({ error: { code: fail.code, message: fail.message } }, { status: fail.status }) : null;
 }
-
-/** What the real service returns: insights first, then the admin tabs, each in sidebar order. */
-const sortedMenus = (): MockMenu[] =>
-  [...mockDb.menus].sort((a, b) => b.console.localeCompare(a.console) || a.sortOrder - b.sortOrder);
 
 /** A staged protocol-call failure, consumed once (see mockDb.protocolFailNext). */
 function takeProtocolFailure() {
@@ -317,6 +321,16 @@ export const handlers = [
     created.definition = doc as Record<string, unknown>;
     mockDb.protocols.push(created);
     return HttpResponse.json(created, { status: 201 });
+  }),
+  // The real service answers 200 with an empty body.
+  http.post(`${PROTOCOLS}/:id/rebuild-index`, ({ params }) => {
+    mockDb.reindexCalls.push(String(params.id));
+    const failure = takeProtocolFailure();
+    if (failure) return failure;
+    if (!mockDb.protocols.some((p) => p.id === params.id)) {
+      return protocolError(404, "Not Found", `Protocol definition not found: ${String(params.id)}`);
+    }
+    return new HttpResponse(null, { status: 200 });
   }),
   http.post(`${PROTOCOLS}/:id/retire`, ({ params }) => {
     const failure = takeProtocolFailure();
@@ -496,7 +510,7 @@ export const handlers = [
 
   // Like the service: the list and one role carry menuKeys (create and update responses do not).
   http.get(`${BASE}/roles`, () =>
-    HttpResponse.json({ data: mockDb.roles.map((r) => ({ ...r, menuKeys: mockDb.roleMenus[r.id] ?? [] })) }),
+    HttpResponse.json({ data: mockDb.roles.map((r) => ({ ...r, menuKeys: mockDb.roleMenus[r.id] ?? [], outOfStep: mockDb.access[r.id]?.outOfStep ?? false })) }),
   ),
 
   http.post(`${BASE}/roles`, async ({ request }) => {
@@ -531,7 +545,7 @@ export const handlers = [
     if (!role) {
       return HttpResponse.json({ error: { code: "ROLE_NOT_FOUND", message: "No such role" } }, { status: 404 });
     }
-    return HttpResponse.json({ data: { ...role, menuKeys: mockDb.roleMenus[role.id] ?? [] } });
+    return HttpResponse.json({ data: { ...role, menuKeys: mockDb.roleMenus[role.id] ?? [], outOfStep: mockDb.access[role.id]?.outOfStep ?? false } });
   }),
 
   http.delete(`${BASE}/roles/:id`, ({ params }) => {
@@ -552,71 +566,56 @@ export const handlers = [
     return new HttpResponse(null, { status: 204 });
   }),
 
-  // Mirrors GET / PUT /roles/:id/menus: menu keys, full replacement, answered in catalog order.
-  http.get(`${BASE}/roles/:id/menus`, ({ params }) =>
-    HttpResponse.json({ data: { menuKeys: mockDb.roleMenus[params.id as string] ?? [] } }),
-  ),
-  http.put(`${BASE}/roles/:id/menus`, async ({ params, request }) => {
-    const body = (await request.json()) as { menuKeys: string[] };
-    mockDb.lastMenusPut = { roleId: params.id as string, body };
-    const failure = takeFailure();
-    if (failure) return failure;
-    const unknown = body.menuKeys.filter((key) => !mockDb.menus.some((m) => m.menuKey === key));
-    if (unknown.length > 0) {
-      return HttpResponse.json({ error: { code: "MENU_NOT_FOUND", message: `No menu with key ${unknown[0]}` } }, { status: 404 });
-    }
-    // The server's menu rules (cce-admin-service RoleService), checked in the same order.
+  // Mirrors GET / PUT /roles/:id/access: screen keys, full replacement. Variants a test can stage: seed
+  // mockDb.access[roleId] with outOfStep / incomplete / otherRules, or stage mockDb.failNext (409 / 502).
+  http.get(`${BASE}/roles/:id/access`, ({ params }) => {
     const role = mockDb.roles.find((r) => r.id === params.id);
-    if (role?.name === "SUPER_ADMIN") {
-      const missingTab = mockDb.menus.some((m) => m.console === "ADMIN" && !body.menuKeys.includes(m.menuKey));
-      if (missingTab) {
-        return HttpResponse.json(
-          { error: { code: "ADMIN_MENU_REQUIRED", message: "SUPER_ADMIN must keep every admin console tab" } },
-          { status: 409 },
-        );
-      }
-      if (mockDb.menus.some((m) => !body.menuKeys.includes(m.menuKey))) {
-        return HttpResponse.json(
-          { error: { code: "SUPER_ADMIN_MENU_REQUIRED", message: "SUPER_ADMIN must keep every menu" } },
-          { status: 409 },
-        );
-      }
-    } else if (body.menuKeys.some((key) => ["admin-users", "admin-roles"].includes(key))) {
-      return HttpResponse.json(
-        { error: { code: "ADMIN_MENU_SUPER_ADMIN_ONLY", message: "Those tabs can only be assigned to SUPER_ADMIN" } },
-        { status: 409 },
-      );
+    if (!role) return HttpResponse.json({ error: { code: "ROLE_NOT_FOUND", message: "No such role" } }, { status: 404 });
+    if (role.isSystem) {
+      return HttpResponse.json({ data: { screenKeys: [...ALL_SCREEN_KEYS], otherRules: [], incomplete: [], outOfStep: false } });
     }
-    const saved = sortedMenus()
-      .map((m) => m.menuKey)
-      .filter((key) => body.menuKeys.includes(key));
-    mockDb.roleMenus[params.id as string] = saved;
-    return HttpResponse.json({ data: { menuKeys: saved } });
+    return HttpResponse.json({ data: mockDb.access[role.id] ?? emptyAccess() });
   }),
-
-  http.get(`${BASE}/roles/:id/permissions`, ({ params }) =>
-    HttpResponse.json({ data: { permissions: mockDb.permissions[params.id as string] ?? [] } }),
-  ),
-
-  http.put(`${BASE}/roles/:id/permissions`, async ({ params, request }) => {
+  http.put(`${BASE}/roles/:id/access`, async ({ params, request }) => {
     const roleId = params.id as string;
+    const body = (await request.json()) as MockAccessPut;
+    mockDb.lastAccessPut = { roleId, body };
     const role = mockDb.roles.find((r) => r.id === roleId);
-    if (role?.isSystem) {
+    if (!role) return HttpResponse.json({ error: { code: "ROLE_NOT_FOUND", message: "No such role" } }, { status: 404 });
+    if (role.isSystem) {
       return HttpResponse.json(
         { error: { code: "SYSTEM_ROLE_IMMUTABLE", message: "System role cannot be modified" } },
         { status: 409 },
       );
     }
-    const body = (await request.json()) as { permissions: MockPermission[] };
-    mockDb.lastPermissionsPut = { roleId, body };
-    if (body.permissions.length === 0 && mockDb.rolesInUse.has(roleId)) {
+    const failure = takeFailure();
+    if (failure) return failure;
+    const unknown = body.screenKeys.find((key) => !ALL_SCREEN_KEYS.includes(key));
+    if (unknown) {
+      return HttpResponse.json({ error: { code: "SCREEN_NOT_FOUND", message: `No screen with key ${unknown}` } }, { status: 404 });
+    }
+    if (body.screenKeys.some((key) => ["admin-users", "admin-roles"].includes(key))) {
       return HttpResponse.json(
-        { error: { code: "ROLE_IN_USE", message: "Users still hold this role; reassign them first" } },
+        { error: { code: "ADMIN_MENU_SUPER_ADMIN_ONLY", message: "Those tabs can only be assigned to SUPER_ADMIN" } },
         { status: 409 },
       );
     }
-    mockDb.permissions[roleId] = body.permissions.map((p, i) => ({ id: i + 1, ...p }));
-    return HttpResponse.json({ data: { permissions: mockDb.permissions[roleId] } });
+    if (body.screenKeys.length === 0 && mockDb.rolesInUse.has(roleId)) {
+      return HttpResponse.json({ error: { code: "ROLE_IN_USE", message: "Users still hold this role; reassign them first" } }, { status: 409 });
+    }
+    const previous = mockDb.access[roleId] ?? emptyAccess();
+    const removed = new Set((body.removeRules ?? []).map((r) => `${r.httpMethod} ${r.uriPattern}`));
+    const saved: MockAccess = {
+      screenKeys: ALL_SCREEN_KEYS.filter((key) => body.screenKeys.includes(key)),
+      otherRules: previous.otherRules.filter((r) => !removed.has(`${r.httpMethod} ${r.uriPattern}`)),
+      incomplete: [],
+      outOfStep: false,
+    };
+    mockDb.access[roleId] = saved;
+    // A role's menus follow its screens: the ones with a menu (and the admin tabs), as the real service does.
+    const withMenu = new Set(SCREEN_CATALOG.filter((s) => s.hasMenu).map((s) => s.key));
+    mockDb.roleMenus[roleId] = saved.screenKeys.filter((key) => withMenu.has(key));
+    return HttpResponse.json({ data: saved });
   }),
 
   http.get(`${BASE}/health`, () => HttpResponse.json({ status: "UP" })),

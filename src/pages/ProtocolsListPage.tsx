@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { format } from "date-fns";
 import type { ProtocolStatus } from "../api/protocols";
 import { PROTOCOL_PAGE_SIZE, useProtocols } from "../hooks/useProtocols";
+import { useCan } from "../hooks/useCan";
 import { classifyProtocolError } from "../lib/protocolErrors";
 
 export const protocolStatusStyle: Record<ProtocolStatus, string> = {
@@ -16,6 +17,7 @@ export function StatusBadge({ status }: { status: ProtocolStatus }) {
 
 export default function ProtocolsListPage() {
   const [page, setPage] = useState(0);
+  const canUpload = useCan("admin-protocols:upload");
   const { data, isLoading, isFetching, error, refetch } = useProtocols(page);
   // Set by the upload page when it navigates back here.
   const uploaded = (useLocation().state as { uploaded?: string } | null)?.uploaded;
@@ -26,12 +28,14 @@ export default function ProtocolsListPage() {
     <div>
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold text-gray-900">Protocols</h1>
-        <Link
-          to="/protocols/new"
-          className="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
-        >
-          + Upload protocol
-        </Link>
+        {canUpload && (
+          <Link
+            to="/protocols/new"
+            className="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
+          >
+            + Upload protocol
+          </Link>
+        )}
       </div>
 
       {uploaded && (
@@ -63,7 +67,7 @@ export default function ProtocolsListPage() {
       {data && !failure && (
         <>
           {data.items.length === 0 ? (
-            <p className="mt-4 text-sm text-gray-600">No protocols are loaded yet. Use “Upload protocol” to add one.</p>
+            <p className="mt-4 text-sm text-gray-600">No protocols are loaded yet.{canUpload && " Use “Upload protocol” to add one."}</p>
           ) : (
             <table className="mt-4 w-full border-collapse overflow-hidden rounded-md border border-gray-200 bg-white text-left text-sm">
               <thead className="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">

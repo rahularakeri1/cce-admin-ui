@@ -36,8 +36,8 @@ export const MENU_CATALOG: readonly Menu[] = [
 export const MENUS_BY_KEY: ReadonlyMap<string, Menu> = new Map(MENU_CATALOG.map((m) => [m.menuKey, m]));
 
 /**
- * The admin tabs only a SUPER_ADMIN may hold — the server answers 409 for any other role, so the role's Menus tab
- * greys them out. Protocols (admin-protocols) is deliberately assignable to other roles. Mirrors
+ * The admin tabs only a SUPER_ADMIN may hold — the server answers 409 for any other role, so the role's Access tab
+ * never offers them. Protocols (admin-protocols) is deliberately assignable to other roles. Mirrors
  * cce-admin-service's RoleService.SUPER_ADMIN_ONLY_TABS.
  */
 export const SUPER_ADMIN_ONLY_MENU_KEYS: ReadonlySet<string> = new Set(["admin-users", "admin-roles"]);
