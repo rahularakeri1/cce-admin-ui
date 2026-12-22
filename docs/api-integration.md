@@ -52,6 +52,12 @@ One module per resource builds on it, each a small set of typed functions. No co
 | `api/users.ts` | `listUsers`, `createUser`, `getUser`, `updateUser`, `setUserStatus`, `replaceUserRoles`, `resetUserPassword` | `/users…` |
 | `api/roles.ts` | `listRoles`, `getRole`, `createRole`, `deleteRole`, `getRoleMenuKeys`, `replaceRoleMenus`, `getRolePermissions`, `replaceRolePermissions` | `/roles…` |
 | `api/protocols.ts` | list, get, upload, retire | `cce-protocol-service` through the gateway, via `api/protocolClient.ts` |
+| `api/dashboard.ts` | `getDashboard` | `/dashboard` |
+
+`api/dashboard.ts` is typed after [api-reference.md § Home dashboard](../../cce-admin-service/docs/api-reference.md#home-dashboard).
+Its `null` parts (database not readable) are a valid answer, not an error, so the types allow them. Home reads
+`checks.database` (to say why a part couldn't be loaded). It counts protocols with `api/protocols.ts`' `listProtocols(0, 200)`;
+there is no new protocol call.
 
 What each function returns:
 
@@ -128,6 +134,10 @@ test force a failure path without a real backend:
 
 - `createUserKeycloakShouldFail`: `POST /users` answers `502 KEYCLOAK_ERROR`;
 - `createUserEmailShouldFail`: `POST /users` answers `201` with a warning.
+
+`GET /dashboard` has a handler that returns the example from api-reference.md, plus variants a test can switch on: the
+partial answer (database `DOWN`, `null` parts), `502 KEYCLOAK_ERROR`, and `people.capped: true`. `GET /users` honours the
+`attention` filter in the handler, so Home's links can be followed in a test.
 
 The signed-in user's tabs come from the token, so tests set the token instead of mocking a call
 (`test-utils/token.ts`: `setTokenMenuKeys`, and `renewTokenWith` for a renewal).

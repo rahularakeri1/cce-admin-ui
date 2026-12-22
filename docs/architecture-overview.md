@@ -68,6 +68,7 @@ same way.
 ```
 main.tsx            signs in with Keycloak, then renders
 └── App.tsx         sidebar and header from the login token (§4)
+    ├── /                 HomePage            (GET /dashboard, and the protocols list, cards by tab)
     ├── /users            UsersListPage
     ├── /users/new        UserCreatePage
     ├── /users/:id        UserDetailPage
@@ -80,8 +81,8 @@ main.tsx            signs in with Keycloak, then renders
     └── /protocols/:id    ProtocolDetailPage
 ```
 
-A route exists only for the tabs the user has. Any other URL, and `/`, redirects to the user's first allowed tab, which
-is their landing page. Every screen is described in [pages-and-wireframes.md](pages-and-wireframes.md).
+A route exists only for the tabs the user has, plus Home (`/`), the landing page. Any other URL redirects to Home, so a
+user is never sent to a page they may not open. Every screen is described in [pages-and-wireframes.md](pages-and-wireframes.md).
 
 The header shows `Signed in as <username>`, read from the access token's `preferred_username`, the same way the
 Insights UI does. The console does not call the admin service to learn who is signed in.
@@ -89,9 +90,9 @@ Insights UI does. The console does not call the admin service to learn who is si
 ## 4. The sidebar comes from the login token
 
 **Who decides what.** Keycloak decides *which* tabs a user may see; this console's code decides how they look. A
-console role holds its menus in the role attribute `cce_menus`. `cce-admin-service` copies the menus of all a user's
-roles onto the user, and a mapper on the `cce-admin-ui` client (its dedicated scope) puts the admin tabs into the access
-token as the claim `cce_admin_menus`:
+console role has a Keycloak group of the same name, which holds the role's menus as attributes and its members. A mapper
+on the `cce-admin-ui` client (its dedicated scope) collects the admin tabs from all the user's groups and puts them into
+the access token as the claim `cce_admin_menus`:
 
 ```json
 "cce_admin_menus": ["admin-users", "admin-roles", "admin-protocols"]
@@ -123,15 +124,18 @@ The claim comes from a mapper on the sign-in client, so a test copy of the clien
 
 - shows them in the fixed order above, whatever order the token lists them in; a key this build has no tab for (an
   Insights menu, for example) is ignored;
-- creates routes only for those tabs (§3);
-- shows a **"No access to the admin console"** screen, with Sign out, when the token holds no tab.
+- puts **Home** first, above the tabs, for any user with at least one tab. Home is not in the fixed tab list and has no menu
+  key: it is not given or taken away in Keycloak, and its cards follow the tabs the user holds
+  (see [pages-and-wireframes.md § 1.1](pages-and-wireframes.md#11-home-));
+- creates routes only for those tabs (§3), plus Home;
+- shows a **"No access to the admin console"** screen, with Sign out, when the token holds no tab (no Home either).
 
 The sidebar has no loading or error state: the token is there before anything renders, and the sidebar works even when
 the admin service is down.
 
 **When a change shows.** The sidebar re-reads the token whenever keycloak-js reports a new one, so a tab another admin
 added or took away appears or disappears at the user's next token renewal, without a reload. A user on a tab they just
-lost is moved to their first allowed tab. The console renews the token:
+lost is moved to Home. The console renews the token:
 
 - when the browser tab becomes visible again (a forced renewal, at most once every 30 seconds);
 - when the token has less than 70 seconds left (checked every 60 seconds);
@@ -221,12 +225,15 @@ The full list of codes is in
 Query keys:
 
 ```typescript
-['users', { status, roleId, facilityScope, q, page, pageSize }]
+['users', { status, roleId, facilityScope, attention, q, page, pageSize }]
 ['users', userId]
 ['roles']
 ['roles', roleId]
 ['roles', roleId, 'menus']
 ['roles', roleId, 'permissions']
+['dashboard']                         // Home: GET /dashboard
+['protocols', 'list', 0, 200]         // Home's Protocols card: the same key shape as the Protocols tab,
+                                      // so an upload or retire (which invalidates ['protocols']) refreshes it too
 ```
 
 A role's menus and its permissions have **separate keys**, because they are edited and saved separately
@@ -257,4 +264,6 @@ sent (`lib/planDefinition.ts`). The screens are described in
 | A flat list of menu keys per role | Each console draws its own screens; a flat list is all a role needs to say which ones it may open |
 | No Menus screen; each role's menus are shown on the Roles list and edited on the role's Menus tab | The list of menus is fixed in code, so a screen that only showed it added nothing |
 | No `GET /me` or `GET /menus`: the header and sidebar read the login token, and the list of menus is in code (`lib/menuCatalog.ts`) | The token already holds the user and their menus, and the list of menus is fixed in code on both sides, so the calls added nothing |
+| Home is first in the sidebar but is not a menu: no key, nothing to assign in Keycloak | Every user with a tab needs a landing page that never sends them to a forbidden one, and its cards already follow the tabs they hold |
+| Home reads one summary (`GET /dashboard`) and counts protocols itself | The service has no protocol endpoints; the console reads `cce-protocol-service` through the gateway, as the Protocols tab does, so one slow source never blanks the other cards |
 | A sidebar from the login token, with Users, Roles and Protocols | A role sees only the tabs it holds; Protocols was added for protocol management |
