@@ -50,7 +50,7 @@ One module per resource builds on it, each a small set of typed functions. No co
 | Module | Functions | Endpoints |
 |---|---|---|
 | `api/users.ts` | `listUsers`, `createUser`, `getUser`, `updateUser`, `setUserStatus`, `replaceUserRoles`, `resetUserPassword` | `/users…` |
-| `api/roles.ts` | `listRoles`, `getRole`, `createRole`, `deleteRole`, `getRoleMenuKeys`, `replaceRoleMenus`, `getRolePermissions`, `replaceRolePermissions` | `/roles…` |
+| `api/roles.ts` | `listRoles`, `getRole`, `createRole`, `deleteRole`, `getRoleAccess`, `replaceRoleAccess` | `/roles…` |
 | `api/protocols.ts` | list, get, upload, retire | `cce-protocol-service` through the gateway, via `api/protocolClient.ts` |
 | `api/dashboard.ts` | `getDashboard` | `/dashboard` |
 
@@ -58,6 +58,11 @@ One module per resource builds on it, each a small set of typed functions. No co
 Its `null` parts (database not readable) are a valid answer, not an error, so the types allow them. Home reads
 `checks.database` (to say why a part couldn't be loaded). It counts protocols with `api/protocols.ts`' `listProtocols(0, 200)`;
 there is no new protocol call.
+
+`getRoleAccess` and `replaceRoleAccess` are typed after [api-reference.md § access](../../cce-admin-service/docs/api-reference.md#get-adminv1rolesidaccess-put-adminv1rolesidaccess):
+`GET` returns `{ screenKeys, otherRules, incomplete, outOfStep }`; `PUT` sends `{ screenKeys, removeRules }` and returns the same shape. The
+Protocols tab's reindex is one more protocol call, `POST /v1/protocol/protocol-definitions/{id}/rebuild-index`. The mock handlers answer
+`/roles/:id/access` from an in-memory role, with variants a test can switch on (out of step, `409`, `502`).
 
 What each function returns:
 
