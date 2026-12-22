@@ -74,8 +74,7 @@ main.tsx            signs in with Keycloak, then renders
     ├── /users/:id        UserDetailPage
     ├── /roles            RolesListPage       (each role's menus shown as chips)
     ├── /roles/:id        RoleDetailPage
-    │   ├── (index)         Menus tab
-    │   └── permissions     Permissions tab
+    │   └── (index)         Access tab
     ├── /protocols        ProtocolsListPage
     ├── /protocols/new    ProtocolUploadPage
     └── /protocols/:id    ProtocolDetailPage
@@ -109,16 +108,22 @@ for how roles and menus are kept in Keycloak.
 | `admin-roles` | Roles | `/roles` | `ShieldCheckIcon` | 2 |
 | `admin-protocols` | Protocols | `/protocols` | `DocumentTextIcon` | 3 |
 
-**Every menu a role can be given** (`lib/menuCatalog.ts`). The role screens need all 10 menus, the 7 Insights menus as well as
-the 3 tabs above, with key, console, label and order. They are fixed here, in code; the console does not ask the admin service
-for them. The keys and labels must match cce-admin-service's `MenuCatalog`
-([api-reference.md, Menu keys](../../cce-admin-service/docs/api-reference.md#menu-keys)): adding or renaming a menu changes both
-in the same release. A key missing here gets no tick box; a key the service does not know cannot be saved.
+**Every screen a role can be given** (`lib/screenCatalog.ts`). The Access tab needs all of them: the 7 Insights menus, the 3 Insights
+screens that have no menu (Practitioners, Intelligence, Exports), the 3 admin tabs, and the Protocols actions (`admin-protocols:view`,
+`:upload`, `:retire`, `:reindex`), each with key, group and label. They are fixed here, in code; the console does not ask the admin service
+for them. The keys and labels must match cce-admin-service's `ScreenCatalog`
+([api-reference.md, Screens](../../cce-admin-service/docs/api-reference.md#screens)): adding or renaming a screen changes both in the
+same release. A key missing here gets no tick box; a key the service does not know cannot be saved.
 
 **Reading the token** (`auth/keycloak.ts`). The menu keys are the values of `tokenParsed.cce_admin_menus` (a list; a
 single string is read as a list of one). The token carries only this console's menus; the Insights menus are not in it.
 The claim comes from a mapper on the sign-in client, so a test copy of the client needs the same mapper (the service's
 `scripts/setup-realm-attributes.py` adds it with `ADMIN_MENU_CLIENT` set to the copy).
+
+**Actions.** The token's `cce_admin_menus` also carries the Protocols action keys. `useCan("admin-protocols:upload")` (and `:retire`,
+`:reindex`) says whether the user's role holds an action, and the Upload, Retire and Reindex buttons show only then. A token with
+`admin-protocols` but no `admin-protocols:view` comes from a role saved before actions existed, and `useCan` answers yes to all three; the
+gateway still refuses what the role has no rule for. The action keys are not tabs: the tab list ignores them.
 
 `App.tsx` calls `useAdminMenus()`, which keeps only the tabs whose key the token holds, and:
 
@@ -193,7 +198,7 @@ so showing success early could show something that never happened.
 
 **`KEYCLOAK_ERROR` has its own component.** A `502 KEYCLOAK_ERROR` always means a Keycloak call failed and nothing was
 saved. One shared component, `KeycloakErrorNotice`, says exactly that: nothing was saved, check that Keycloak is
-reachable, then try again. The user-create form, every user-detail action, the role's Menus tab and its Permissions tab
+reachable, then try again. The user-create form, every user-detail action, the role's Access tab
 use it, and each keeps what was entered so trying again is one click.
 
 ## 7. Errors
@@ -216,7 +221,7 @@ The full list of codes is in
 
 | State | Where it lives | Examples |
 |---|---|---|
-| Server data | TanStack Query | Users, roles, each role's menus and permissions, protocols |
+| Server data | TanStack Query | Users, roles, each role's access, protocols |
 | Form input | React Hook Form + Zod | Create and edit forms |
 | The user's tabs | The access token (`auth/keycloak.ts`) | Sidebar and routes (§4); updates on every token renewal |
 | The signed-in user | The access token (`auth/keycloak.ts`) | Header (`preferred_username`), and the "is this my own account?" check on the user detail screen (`sub`) |
@@ -229,16 +234,15 @@ Query keys:
 ['users', userId]
 ['roles']
 ['roles', roleId]
-['roles', roleId, 'menus']
-['roles', roleId, 'permissions']
+['roles', roleId, 'access']
 ['dashboard']                         // Home: GET /dashboard
 ['protocols', 'list', 0, 200]         // Home's Protocols card: the same key shape as the Protocols tab,
                                       // so an upload or retire (which invalidates ['protocols']) refreshes it too
 ```
 
-A role's menus and its permissions have **separate keys**, because they are edited and saved separately
-([cce-admin-service architecture-overview.md §10.1](../../cce-admin-service/docs/architecture-overview.md#101-menus-and-permissions-are-set-separately)).
-Saving one never refreshes or changes the other.
+A role's access has **one key** (`['roles', roleId, 'access']`) because the screens are saved together: one save writes the menu and the
+rows ([cce-admin-service architecture-overview.md §10.1](../../cce-admin-service/docs/architecture-overview.md#101-one-tick-sets-the-menu-and-its-data)).
+Saving it refreshes the role list too, since the Roles list shows each role's menus and its out-of-step badge.
 
 ## 9. Protocols
 
@@ -262,7 +266,8 @@ sent (`lib/planDefinition.ts`). The screens are described in
 | Decision | Why |
 |---|---|
 | A flat list of menu keys per role | Each console draws its own screens; a flat list is all a role needs to say which ones it may open |
-| No Menus screen; each role's menus are shown on the Roles list and edited on the role's Menus tab | The list of menus is fixed in code, so a screen that only showed it added nothing |
+| One Access tab per role (one tick per screen), no separate Menus and Permissions tabs | A menu and its data are one decision: a menu can never show a screen whose data the gateway refuses, and the admin never types an API path |
+| Upload, Retire and Reindex buttons follow action keys in the token | A role can view protocols without changing them; the gateway still refuses a call the role has no rule for |
 | No `GET /me` or `GET /menus`: the header and sidebar read the login token, and the list of menus is in code (`lib/menuCatalog.ts`) | The token already holds the user and their menus, and the list of menus is fixed in code on both sides, so the calls added nothing |
 | Home is first in the sidebar but is not a menu: no key, nothing to assign in Keycloak | Every user with a tab needs a landing page that never sends them to a forbidden one, and its cards already follow the tabs they hold |
 | Home reads one summary (`GET /dashboard`) and counts protocols itself | The service has no protocol endpoints; the console reads `cce-protocol-service` through the gateway, as the Protocols tab does, so one slow source never blanks the other cards |
