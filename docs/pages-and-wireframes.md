@@ -241,7 +241,7 @@ state and error message, so a failure in one never hides the others.
 │ Name               Display name             Menus                    │
 │ 🔒 SUPER_ADMIN      Super Administrator      Dashboard … Users  [View] │
 │    FACILITY_ADMIN   Facility Administrator   Dashboard Facilities     │
-│                                                    [Edit] [Delete]   │
+│    ⚠ Out of step                                  [Edit] [Delete]   │
 ├─ New role ───────────────────────────────────────────────────────────┤
 │ Name *          [UPPER_SNAKE_CASE]  "The name is permanent"          │
 │ Display name *  [___________]                                        │
@@ -252,7 +252,9 @@ state and error message, so a failure in one never hides the others.
 - **Menus column.** Each role's menus as chips: labels from the console's list of menus (`lib/menuCatalog.ts`), from
   the `menuKeys` of each role in the one `GET /roles` call (no call per row). Insights
   menus and admin tabs differ by colour and tooltip. A role with none says "No menus"; a role the service sent without
-  `menuKeys` shows a dash. Saving a role's menus refreshes the list.
+  `menuKeys` shows a dash. Saving a role's access refreshes the list.
+- **Out of step badge.** A role the service reports as `outOfStep` (its gateway rows do not match its screens) shows a warning badge under
+  its name; its Edit opens the Access tab, which says why and offers a Repair button.
 - **Edit** opens the role's screen. **Delete** asks "Delete NAME?" with **Confirm delete** in the row, and the row goes
   only after the list is fetched again. `409 ROLE_IN_USE` shows in the row: users still hold the role.
 - **System roles** (`SUPER_ADMIN`) show a lock icon and only **View**: no Delete button at all, rather than one that
@@ -262,58 +264,62 @@ state and error message, so a failure in one never hides the others.
 
 ### 3.2 Role detail (`/roles/:id`)
 
+A role has one tab, **Access**. One tick per screen shows the screen in the sidebar **and** allows the API calls the screen needs, so
+there are no API paths to type and no second tab
+([cce-admin-service architecture-overview.md §3.6](../../cce-admin-service/docs/architecture-overview.md#36-screens-one-tick-for-the-menu-and-its-data)).
+
 ```
-┌─ Facility Administrator (FACILITY_ADMIN) ──────────────────────────────┐
-│ [ Menus ]  [ Permissions ]                                             │
-├────────────────────────────────────────────────────────────────────────┤
-│ Menus tab:                                                             │
-│  Admin console                                                         │
-│   ☐ Users      (greyed: SUPER_ADMIN only)                              │
-│   ☐ Roles      (greyed: SUPER_ADMIN only)                              │
-│   ☑ Protocols                                                          │
-│  Insights                                                              │
-│   ☑ Dashboard  ☑ Compliance  ☐ Ingestion …                             │
-│  [Save]  Users see a change in their menus when their sign-in is next  │
-│          renewed, …                                                    │
-├────────────────────────────────────────────────────────────────────────┤
-│ Permissions tab:                                                       │
-│  Method  URI pattern                  Category     Description         │
-│  GET     /v1/insights/compliance/**   COMPLIANCE   …          [Remove] │
-│  [+ Add permission row]                                                │
-│  [Save]  Permissions saved.                                            │
-└────────────────────────────────────────────────────────────────────────┘
+┌─ Admin (ADMIN) ────────────────────────────────────────────────────────────┐
+│ Access                                                                     │
+│ One tick per screen. It shows the screen in the sidebar and allows         │
+│ everything the screen needs, so there are no API rows to check.            │
+│ ⚠ Data access is not in step with this role's screens.      [Repair]       │
+│                                                                            │
+│ INSIGHTS                                                                   │
+│   ☑ Dashboard                                          ● Allowed           │
+│   ☑ Facilities                                         ● Allowed           │
+│   ☑ Compliance   includes the protocol detail page     ◐ Partly allowed    │
+│   ☐ Patients     list and detail                       ○ Not allowed       │
+│   ☐ Practitioners   no menu: data only                 ○ Not allowed       │
+│   ☐ Exports         no menu: data only · download needs a separate fix     │
+│ ADMIN CONSOLE                                                              │
+│   🔒 Users   Super Admin only: cannot be given to this role                │
+│   🔒 Roles   Super Admin only: cannot be given to this role                │
+│   ☑ Protocols   ☑ View  ☐ Upload  ☐ Retire  ☐ Reindex                      │
+│                                                                            │
+│ OTHER API RULES   (kept as they are)                                       │
+│   GET  /v1/insights/facilities/**                              [Remove]    │
+│                                                                            │
+│ [Save] [Cancel]   Changes: + Patients, + Upload. Adds 9 API rules.         │
+│ Changes reach users within about 5 minutes: menus when their sign-in       │
+│ renews or they come back to the browser tab, and data access when the      │
+│ gateway reloads its rules.                                                 │
+└──────────────────────────────────────────────────────────────────────────┘
 ```
 
-**Two tabs, two separate saves.** Menus decide what a user sees; permissions decide what the gateway lets them call.
-Saving one never touches the other
-([cce-admin-service architecture-overview.md §10.1](../../cce-admin-service/docs/architecture-overview.md#101-menus-and-permissions-are-set-separately)).
-
-**Menus tab**
-
-- A checklist of every menu in the console's list (`lib/menuCatalog.ts`), grouped under **Admin console** and **Insights**, ticked from the role's
-  menu keys (`GET /roles/:id/menus`).
-- **Users** and **Roles** are greyed out for every role except `SUPER_ADMIN`, because every call behind them is
-  `SUPER_ADMIN`-only. **Protocols** and the Insights menus can be given to any role.
-- On **`SUPER_ADMIN`** every entry is ticked and locked, with a note saying so: that role sees everything. Its Menus tab
-  has no Save button, and its row on the Roles list says **View**.
-- Save is enabled only when the ticks differ from what was loaded, and always sends the **complete** set:
-  `PUT /roles/:id/menus` with `{ "menuKeys": [...] }`. A refusal (`409` menu rules, `404 MENU_NOT_FOUND`,
-  `502 KEYCLOAK_ERROR`) shows under the list and keeps the unsaved ticks.
-- Next to Save: *"Users see a change in their menus when their sign-in is next renewed, straight away when they come
-  back to the browser tab, or when they sign in again."* Menus travel in the login token, so a change reaches a user at
-  their next token renewal, not on their next click.
-
-**Permissions tab**
-
-- Editable rows: method (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`), URI pattern (starts with `/`, no spaces), category,
-  description, with add and remove. A bad pattern or a repeated method and pattern shows next to the row and nothing is
-  sent.
-- Save is enabled only when the rows differ from what was loaded, and always sends the **complete** set
-  (`PUT /roles/:id/permissions`). On success it shows **Permissions saved.** and the rows are replaced by the server's
-  answer.
-- A **system role** shows its rules read-only with a lock note: no inputs, Add or Save.
-- `409 ROLE_IN_USE` (emptying the rules of a role that users still hold) shows inline. A `502 KEYCLOAK_ERROR` shows the
-  shared notice; nothing was saved and the rows stay.
+- **The screens.** The console keeps its own list of screens (`lib/screenCatalog.ts`: key, label, group, whether it has a menu, its
+  actions), with the same keys as the service ([cce-admin-service api-reference.md, Screens](../../cce-admin-service/docs/api-reference.md#screens)).
+  They are grouped under **Insights** and **Admin console**. The ticks come from `GET /roles/:id/access`.
+- **A tick means both.** There is no separate menu switch and no "menu on" chip. The three screens with no menu (Practitioners,
+  Intelligence, Exports) say "no menu: data only"; ticking one allows its data only.
+- **Status column.** *Allowed* when the screen is ticked and all its rows exist; *Not allowed* when unticked; *Partly allowed* when the
+  screen is ticked but some rows are missing (a role made before screens existed, or after a failure). Nothing changes until Save.
+- **Users and Roles** are locked and never tickable: only `SUPER_ADMIN` holds them.
+- **Protocols** has **View**, **Upload**, **Retire** and **Reindex**. View is the tab; ticking an action ticks Protocols, and unticking
+  Protocols clears the actions. There is no Delete: a protocol is retired.
+- **Other API rules** lists the role's rules that no screen generated (typed by hand, or older than screens): method and path, read-only,
+  each with **Remove**. They are kept on save unless removed. Removing one sends it in `removeRules`.
+- **Summary under Save.** *Changes:* lists the screens ticked and unticked, and *Adds N API rules* (or removes) comes from the service's
+  rows the screen list implies, so the admin sees the effect before saving.
+- **Save** is enabled only when something differs from what was loaded, and always sends the **complete** set of screens
+  (`PUT /roles/:id/access` with `{ "screenKeys": [...], "removeRules": [...] }`). On success the page shows the server's answer. A
+  refusal (`409 ROLE_IN_USE`, `409 ADMIN_MENU_SUPER_ADMIN_ONLY`, `404 SCREEN_NOT_FOUND`, `502 KEYCLOAK_ERROR`) shows under the list and
+  keeps the unsaved ticks; after a `502` nothing was changed.
+- **Out of step.** The banner shows when the service reports `outOfStep`: the role's rows do not match its screens (after a rare double
+  failure, or a hand edit). **Repair** saves the role's current screens again, which rewrites its generated rows.
+- **A system role** (`SUPER_ADMIN`) shows every screen ticked and locked, with a note that it holds everything: no Save, no Remove.
+- **Footer note.** It says what holds on the slowest gateway: changes reach users within about 5 minutes (menus when their sign-in renews
+  or they come back to the browser tab; data access when the gateway reloads its rules).
 
 ## 4. Protocols
 
@@ -350,9 +356,14 @@ user's token. No admin-service endpoint sits in between.
   | Any `5xx` or a network failure | Protocol service unavailable, nothing was uploaded or changed (with Retry on the list and detail) |
 
   After an upload or retire the list is fetched again. A successful upload shows "Uploaded <url> <version>. It is ACTIVE and matching new events."
-- **Who can use it.** The Protocols tab appears for a role that holds it; the calls work only if the role also has
-  gateway rules for them. `SUPER_ADMIN` has both. For any other role, a `SUPER_ADMIN` ticks Protocols on its Menus tab
-  and adds two rules on its Permissions tab: `GET` and `POST /v1/protocol/protocol-definitions/**`. See
+- **Buttons follow the role.** **Upload**, **Retire** and **Reindex** show only to a role that holds the action: the console reads the
+  keys `admin-protocols:upload`, `:retire` and `:reindex` from the token's `cce_admin_menus`. A token that has `admin-protocols` but not
+  `admin-protocols:view` belongs to a role saved before actions existed; the console then shows all three, and the gateway still
+  refuses what the role has no rule for.
+- **Reindex** (`POST /v1/protocol/protocol-definitions/{id}/rebuild-index`, on the detail page) rebuilds the lookup the protocol service
+  uses to match events to this protocol. It is a repair action, used rarely; it asks first and shows the service's answer.
+- **Who can use it.** For any role other than `SUPER_ADMIN`, a `SUPER_ADMIN` ticks **Protocols** and the actions the role needs on its Access
+  tab: that one tick gives the tab and the exact protocol rules. See
   [cce-admin-service architecture-overview.md §7](../../cce-admin-service/docs/architecture-overview.md#7-protocol-management).
 - The protocol service does not record who uploaded or retired a protocol.
 
