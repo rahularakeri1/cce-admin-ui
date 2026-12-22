@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Navigate, NavLink, Route, Routes } from "react-router-dom";
+import { Navigate, NavLink, Route, Routes, useParams } from "react-router-dom";
 import { HomeIcon } from "@heroicons/react/24/outline";
 import { useSignedInUser } from "./hooks/useSignedInUser";
 import { useAdminMenus } from "./hooks/useAdminMenus";
@@ -10,8 +10,8 @@ import RolesListPage from "./pages/RolesListPage";
 import UserCreatePage from "./pages/UserCreatePage";
 import UserDetailPage from "./pages/UserDetailPage";
 import UsersListPage from "./pages/UsersListPage";
-import RoleDetailPage, { RoleMenusTab } from "./pages/RoleDetailPage";
-import RolePermissionsTab from "./pages/RolePermissionsTab";
+import RoleDetailPage from "./pages/RoleDetailPage";
+import RoleAccessTab from "./pages/RoleAccessTab";
 import ProtocolsListPage from "./pages/ProtocolsListPage";
 import ProtocolDetailPage from "./pages/ProtocolDetailPage";
 import ProtocolUploadPage from "./pages/ProtocolUploadPage";
@@ -38,6 +38,12 @@ function NoAccess() {
   );
 }
 
+/** The old Permissions tab is gone: its address lands on the role's Access tab. */
+function RedirectToRole() {
+  const { id = "" } = useParams();
+  return <Navigate to={`/roles/${id}`} replace />;
+}
+
 function AdminRoutes({ tabs }: { tabs: AdminTab[] }) {
   const has = (key: string) => tabs.some((t) => t.key === key);
   return (
@@ -54,9 +60,9 @@ function AdminRoutes({ tabs }: { tabs: AdminTab[] }) {
         <>
           <Route path="/roles" element={<RolesListPage />} />
           <Route path="/roles/:id" element={<RoleDetailPage />}>
-            <Route index element={<RoleMenusTab />} />
-            <Route path="permissions" element={<RolePermissionsTab />} />
+            <Route index element={<RoleAccessTab />} />
           </Route>
+          <Route path="/roles/:id/permissions" element={<RedirectToRole />} />
         </>
       )}
       {has("admin-protocols") && (

@@ -129,11 +129,12 @@ function CreateRoleFormPanel({ onDone }: { onDone: () => void }) {
 /**
  * The pages this role shows, one chip each (`menuKeys` on the role from GET /roles, so the whole list costs one call; labels
  * from the fixed catalog). Insights pages and admin console tabs are told apart by colour and a tooltip. The pages themselves
- * are static (fixed in code), so there is no separate Menus screen: the menus are read here and changed on the role's Menus
+ * are static (fixed in code), so there is no separate Menus screen: the menus are read here and changed on the role's Access
  * tab.
  */
 function RoleMenus({ role, catalog }: { role: Role; catalog: ReadonlyMap<string, Menu> }) {
-  const keys = role.menuKeys;
+  // The Protocols actions are not menus: only screens get a chip.
+  const keys = role.menuKeys?.filter((k) => !k.includes(":"));
   if (!keys) {
     return (
       <span className="text-xs text-gray-400" title="Could not load this role's menus">
@@ -175,6 +176,16 @@ function RoleRow({ role, catalog }: { role: Role; catalog: ReadonlyMap<string, M
           {role.isSystem && <LockClosedIcon className="h-4 w-4 text-gray-400" aria-label="System role (locked)" />}
           {role.name}
         </span>
+        {role.outOfStep && (
+          <div>
+            <span
+              title="Its gateway rows do not match its screens. Edit opens the Access tab, which can repair it."
+              className="mt-1 inline-block rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-sans text-xs text-amber-800"
+            >
+              ⚠ Out of step
+            </span>
+          </div>
+        )}
       </td>
       <td className="px-4 py-3 text-sm text-gray-700">{role.displayName}</td>
       <td className="px-4 py-3 text-sm">

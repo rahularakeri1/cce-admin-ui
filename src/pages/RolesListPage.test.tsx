@@ -63,6 +63,25 @@ describe("RolesListPage", () => {
     expect(custom.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Dashboard", "Protocols"]);
   });
 
+  it("shows an Out of step badge under the name of a role the service reports out of step", async () => {
+    addCustomRole();
+    mockDb.access["r-2"] = { screenKeys: ["dashboard"], otherRules: [], incomplete: [], outOfStep: true };
+    renderPage();
+    const row = (await screen.findByText("FACILITY_ADMIN")).closest("tr")!;
+    const badge = within(row).getByText("⚠ Out of step");
+    expect(badge).toHaveAttribute("title", expect.stringContaining("gateway rows do not match its screens"));
+    const superRow = screen.getByText("SUPER_ADMIN").closest("tr")!;
+    expect(within(superRow).queryByText("⚠ Out of step")).not.toBeInTheDocument();
+  });
+
+  it("does not show a chip for Protocols actions in a role's menuKeys", async () => {
+    addCustomRole();
+    mockDb.roleMenus["r-2"] = ["dashboard", "admin-protocols", "admin-protocols:upload"];
+    renderPage();
+    const custom = within(await screen.findByRole("list", { name: "Menus of FACILITY_ADMIN" }));
+    expect(custom.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Dashboard", "Protocols"]);
+  });
+
   it("tells Insights pages from admin console tabs", async () => {
     addCustomRole();
     mockDb.roleMenus["r-2"] = ["dashboard", "admin-protocols"];

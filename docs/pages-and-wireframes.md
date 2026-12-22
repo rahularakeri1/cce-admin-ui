@@ -290,7 +290,7 @@ there are no API paths to type and no second tab
 │ OTHER API RULES   (kept as they are)                                       │
 │   GET  /v1/insights/facilities/**                              [Remove]    │
 │                                                                            │
-│ [Save] [Cancel]   Changes: + Patients, + Upload. Adds 9 API rules.         │
+│ [Save] [Cancel]   Changes: + Patients, + Upload.                     │
 │ Changes reach users within about 5 minutes: menus when their sign-in       │
 │ renews or they come back to the browser tab, and data access when the      │
 │ gateway reloads its rules.                                                 │
@@ -309,8 +309,8 @@ there are no API paths to type and no second tab
   Protocols clears the actions. There is no Delete: a protocol is retired.
 - **Other API rules** lists the role's rules that no screen generated (typed by hand, or older than screens): method and path, read-only,
   each with **Remove**. They are kept on save unless removed. Removing one sends it in `removeRules`.
-- **Summary under Save.** *Changes:* lists the screens ticked and unticked, and *Adds N API rules* (or removes) comes from the service's
-  rows the screen list implies, so the admin sees the effect before saving.
+- **Summary under Save.** *Changes:* lists the screens ticked and unticked, and *− N other API rules* when rules are queued for removal. The
+  console does not count the API rows a screen adds: the service generates them, and the saved answer shows the result.
 - **Save** is enabled only when something differs from what was loaded, and always sends the **complete** set of screens
   (`PUT /roles/:id/access` with `{ "screenKeys": [...], "removeRules": [...] }`). On success the page shows the server's answer. A
   refusal (`409 ROLE_IN_USE`, `409 ADMIN_MENU_SUPER_ADMIN_ONLY`, `404 SCREEN_NOT_FOUND`, `502 KEYCLOAK_ERROR`) shows under the list and

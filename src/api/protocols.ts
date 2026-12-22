@@ -50,3 +50,8 @@ export function uploadProtocol(planDefinitionJson: string): Promise<ProtocolDefi
 export function retireProtocol(id: string): Promise<ProtocolDefinition> {
   return requestProtocol<ProtocolDefinition>(`/protocol-definitions/${encodeURIComponent(id)}/retire`, { method: "POST" });
 }
+
+/** The service answers 200 with no body; requestProtocol returns null for an empty body. */
+export function rebuildProtocolIndex(id: string): Promise<unknown> {
+  return requestProtocol<unknown>(`/protocol-definitions/${encodeURIComponent(id)}/rebuild-index`, { method: "POST" });
+}
