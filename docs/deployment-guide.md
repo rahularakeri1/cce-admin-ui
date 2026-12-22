@@ -71,11 +71,12 @@ An example with Caddy:
 - **A Keycloak client `cce-admin-ui`** (public, Authorization Code + PKCE) exists in the realm, with the console's URL as
   a valid redirect URI. The realm seed (`deploy-scripts/k8s/seeds/cce-realm.json`) does not contain it, so create it or
   add it to the seed.
-- **The client has the `cce_admin_menus` mapper** in its dedicated scope, and the `cce-profile` default scope. The
-  service's `scripts/setup-realm-attributes.py` adds both. Without the mapper the token has no menus and the sidebar shows
-  nothing.
-- **Upgrading from menu roles:** deploy this console after `cce-admin-service` has re-synced the users' menu copies
-  ([cce-admin-service deployment-guide.md, Moving menus from client roles to attributes](../../cce-admin-service/docs/deployment-guide.md#moving-menus-from-client-roles-to-attributes)).
+- **The client has the `cce_admin_menus` mapper** in its dedicated scope (a User Attribute mapper with *Aggregate attribute
+  values* on, which reads the user's groups), and the `cce-profile` default scope. The service's
+  `scripts/setup-realm-attributes.py` adds both. Without the mapper the token has no menus and the sidebar shows nothing.
+- **Upgrading from user menu copies:** deploy this console after `cce-admin-service` has moved the menus to groups
+  ([cce-admin-service deployment-guide.md, Moving menus from user copies to groups](../../cce-admin-service/docs/deployment-guide.md#moving-menus-from-user-copies-to-groups)). The claim is the same, so this
+  console needs no change.
 - **The console's origin is in the gateway's `ALLOWED_ORIGINS`.** Otherwise the gateway refuses browser `POST`s (create,
   save, upload, retire) with an empty `403`
   ([cce-admin-service deployment-guide.md § Protocol management](../../cce-admin-service/docs/deployment-guide.md#protocol-management)).

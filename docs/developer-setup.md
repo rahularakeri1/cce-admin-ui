@@ -54,8 +54,8 @@ Start `cce-admin-service` first (its developer-setup). Then:
 
 - **Sign in as a `SUPER_ADMIN`.** The first one is made with the service's `scripts/bootstrap-admin.sh`.
 - **The sidebar needs the menu claim.** The service's `scripts/setup-realm-attributes.py` adds the `cce_admin_menus`
-  mapper; `cce-admin-service` gives `SUPER_ADMIN` every menu and writes each user's copy. A user with no tab sees "No
-  access to the admin console".
+  mapper; `cce-admin-service` gives `SUPER_ADMIN` every menu, on its group, and users get their menus from the groups they
+  are in. A user with no tab sees "No access to the admin console".
 - **Menu changes show at token renewal.** A change made on a role's Menus tab shows at the user's next token renewal.
   Switching away from the browser tab and back renews it at once.
 - **Invitation emails.** Creating a user makes Keycloak send an email. Locally, run the service's
